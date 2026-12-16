@@ -25,7 +25,7 @@ func DNSCoherence(ctx context.Context, r *dns.Resolver, msg *eml.Message) report
 		res.Findings = append(res.Findings, report.Finding{Severity: report.SeverityInfo, Title: "Coerenza DNS non verificabile", Detail: err.Error()})
 		return res
 	}
-	if len(mxs) == 0 || isNullMX(mxs) {
+	if len(mxs) == 0 || IsNullMX(mxs) {
 		res.Summary = "no MX to verify"
 		return res
 	}

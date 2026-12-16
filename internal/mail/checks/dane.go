@@ -29,7 +29,7 @@ func DANE(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRe
 	res.Facts = append(res.Facts, report.Fact{Label: "Domain", Value: domain, Kind: "from"})
 
 	mxs, err := r.MX(ctx, domain)
-	if err != nil || len(mxs) == 0 || isNullMX(mxs) {
+	if err != nil || len(mxs) == 0 || IsNullMX(mxs) {
 		res.Summary = "no MX → cannot probe TLSA"
 		return res
 	}

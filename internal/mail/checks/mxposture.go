@@ -64,7 +64,7 @@ func MXPosture(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Ch
 	}
 
 	// Detect RFC 7505 null MX ("0 .") — domain advertises that it accepts no mail.
-	if isNullMX(mxs) {
+	if IsNullMX(mxs) {
 		res.Status = report.SeverityInfo
 		res.Summary = "null MX (RFC 7505) — domain accepts no inbound mail"
 		res.Findings = append(res.Findings, report.Finding{

@@ -32,7 +32,7 @@ func TLS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 		res.Summary = "no MX records"
 		return res
 	}
-	if isNullMX(mxs) {
+	if IsNullMX(mxs) {
 		res.Summary = "null MX (RFC 7505): no SMTP server to probe"
 		return res
 	}
