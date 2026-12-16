@@ -50,7 +50,7 @@ type tlsInfo struct {
 }
 
 func MXPosture(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "MX Posture", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "mx-posture", Refs: []string{"RFC 5321 §5", "RFC 7505"}, Name: "MX Posture", Status: report.SeverityInfo}
 	domain := msg.FromDomain()
 	if domain == "" {
 		return res
@@ -68,6 +68,7 @@ func MXPosture(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Ch
 		res.Status = report.SeverityInfo
 		res.Summary = "null MX (RFC 7505) — domain accepts no inbound mail"
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "null-mx",
 			Severity: report.SeverityInfo,
 			Title:    "Null MX advertised",
 			Detail:   "Domain explicitly declares it does not accept mail. Server-posture probe skipped.",
@@ -86,18 +87,19 @@ func MXPosture(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Ch
 	}
 	res.Facts = append(res.Facts, report.Fact{Label: "MX provider groups", Value: fmt.Sprintf("%d", len(providers)), Kind: "mx"})
 	if len(mxs) > 1 && len(providers) == 1 {
-		res.Status = report.SeverityWarn
 		res.Findings = append(res.Findings, report.Finding{
-			Severity:    report.SeverityWarn,
-			Title:       "MX concentrati su un solo provider",
-			Detail:      "I record MX sono ridondanti come hostname ma condividono lo stesso dominio organizzativo; un incidente sul provider può interrompere tutta la ricezione.",
-			Remediation: "Valuta un secondo provider indipendente solo se il modello operativo lo richiede.",
+			ID:          "single-provider",
+			Severity:    report.SeverityInfo,
+			Title:       "All MX hosts belong to one provider",
+			Detail:      "The MX records are redundant as hostnames but share the same organizational domain; an incident at the provider can stop all inbound mail.",
+			Remediation: "Consider a second independent provider only if the operating model requires it.",
 		})
 	} else if len(providers) > 1 {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "multi-provider",
 			Severity: report.SeverityInfo,
-			Title:    "MX distribuiti su più provider",
-			Detail:   fmt.Sprintf("Rilevati %d domini organizzativi nei target MX; la ridondanza tra provider è presente ma va verificata contrattualmente.", len(providers)),
+			Title:    "MX hosts spread across several providers",
+			Detail:   fmt.Sprintf("Found %d organizational domains among MX targets; cross-provider redundancy exists but should be confirmed contractually.", len(providers)),
 		})
 	}
 
@@ -116,8 +118,9 @@ func MXPosture(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Ch
 		res.Status = report.SeverityWarn
 		res.Summary = "no MX port reachable"
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "mx-unreachable",
 			Severity: report.SeverityWarn,
-			Title:    "All probed MX ports unreachable",
+			Title:    "All probed MX ports unreachable: inbound mail may not be delivered",
 			Detail:   "TCP connect failed on 25/465/587/2525 across all MX hosts. Likely transient network or firewall.",
 		})
 		return res
@@ -128,15 +131,7 @@ func MXPosture(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Ch
 
 	for _, mx := range mxs {
 		host := strings.TrimSuffix(mx.Host, ".")
-		if cname, cerr := r.CNAME(ctx, host); cerr == nil && cname != "" {
-			res.Findings = append(res.Findings, report.Finding{
-				Severity:    report.SeverityWarn,
-				Title:       "MX target is a CNAME: " + host,
-				Detail:      "MX records should point directly to mail hostnames, not aliases.",
-				Remediation: "Publish the final mail hostname directly in the MX record.",
-			})
-			worst = report.SeverityWarn
-		}
+		// MX-as-CNAME is reported by dns-coherence; not repeated here.
 		res.Facts = append(res.Facts, report.Fact{
 			Label: "MX",
 			Value: fmt.Sprintf("%d %s", mx.Pref, host),
@@ -217,12 +212,14 @@ func analyzeProbe(res *report.CheckResult, p portProbe) report.Severity {
 	bannerEv := []string{p.Banner}
 	if p.Software != "" {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "software",
 			Severity: report.SeverityInfo,
 			Title:    fmt.Sprintf("%s — software: %s", prefix, p.Software),
 			Evidence: bannerEv,
 		})
 	} else if p.Banner != "" {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "banner",
 			Severity: report.SeverityInfo,
 			Title:    fmt.Sprintf("%s — banner captured", prefix),
 			Detail:   "No known software fingerprint matched.",
@@ -232,17 +229,19 @@ func analyzeProbe(res *report.CheckResult, p portProbe) report.Severity {
 
 	if p.Port == 25 && !p.STARTTLSAdvert {
 		res.Findings = append(res.Findings, report.Finding{
-			Severity:    report.SeverityWarn,
-			Title:       prefix + " advertises no STARTTLS",
+			ID:          "no-starttls",
+			Severity:    report.SeverityFail,
+			Title:       prefix + " advertises no STARTTLS: inbound mail arrives in plaintext",
 			Detail:      "Inbound mail on :25 will be transmitted in plaintext.",
 			Remediation: "Configure STARTTLS on the MTA (Postfix smtpd_tls_security_level=may, etc.).",
 		})
-		worst = report.SeverityWarn
+		worst = report.SeverityFail
 	}
 	if p.AuthOnPlaintext {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "auth-plaintext",
 			Severity:    report.SeverityFail,
-			Title:       prefix + " advertises AUTH on plaintext :25",
+			Title:       prefix + " advertises AUTH on plaintext :25: passwords can be intercepted",
 			Detail:      "AUTH should only be advertised on submission ports (587/465). On :25 with no TLS, credentials would be transmitted in clear.",
 			Remediation: "Restrict AUTH to authenticated submission ports (587 with STARTTLS, 465 with implicit TLS); disable AUTH on :25.",
 		})
@@ -250,8 +249,9 @@ func analyzeProbe(res *report.CheckResult, p portProbe) report.Severity {
 	}
 	if p.Port == 587 && !p.STARTTLSAdvert {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "submission-no-starttls",
 			Severity:    report.SeverityFail,
-			Title:       prefix + " (submission) does not advertise STARTTLS",
+			Title:       prefix + " (submission) does not advertise STARTTLS: passwords can be intercepted",
 			Detail:      "RFC 8314: submission MUST use TLS. Plaintext credentials at risk.",
 			Remediation: "Enable STARTTLS or switch clients to :465 (implicit TLS).",
 		})

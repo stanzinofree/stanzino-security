@@ -39,7 +39,7 @@ func lookupSPF(ctx context.Context, r *dns.Resolver, domain string) spfLookup {
 }
 
 func SPF(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "SPF", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "spf", Refs: []string{"RFC 7208"}, Name: "SPF", Status: report.SeverityInfo}
 
 	up := ParseUpstream(msg)
 
@@ -87,8 +87,9 @@ func SPF(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 	if len(primary.records) > 1 {
 		res.Status = worse(res.Status, report.SeverityFail)
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "multiple-records",
 			Severity:    report.SeverityFail,
-			Title:       "Multiple SPF records on " + primary.domain,
+			Title:       "Multiple SPF records on " + primary.domain + ": SPF fails for all mail",
 			Detail:      fmt.Sprintf("Found %d v=spf1 records. Receivers must treat multiple SPF records as a permanent error.", len(primary.records)),
 			Remediation: "Merge the mechanisms into one TXT record and remove the duplicates.",
 		})
@@ -99,8 +100,9 @@ func SPF(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 		res.Status = VerdictToSeverity(up.SPF)
 		res.Summary = fmt.Sprintf("upstream verdict: %s", up.SPF)
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "upstream-verdict",
 			Severity: res.Status,
-			Title:    fmt.Sprintf("Upstream MTA reports SPF=%s", up.SPF),
+			Title:    fmt.Sprintf("Receiving server reports SPF=%s", up.SPF),
 			Detail:   "Verdict from the receiving mail server (Authentication-Results header).",
 		})
 	}
@@ -112,8 +114,9 @@ func SPF(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 			res.Summary = "DNS lookup failed for " + primary.domain
 		}
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "dns-error",
 			Severity: report.SeverityWarn,
-			Title:    "DNS lookup failed for " + primary.domain,
+			Title:    "SPF record could not be looked up for " + primary.domain + ": protection unknown",
 			Detail:   primary.err.Error() + " — SPF may exist but could not be resolved from this network.",
 		})
 		return res
@@ -125,8 +128,9 @@ func SPF(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 			res.Summary = "no SPF record on " + primary.domain
 		}
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "missing",
 			Severity:    report.SeverityFail,
-			Title:       "SPF record missing on " + primary.domain,
+			Title:       "No SPF record on " + primary.domain + ": anyone can send mail claiming to be this domain",
 			Detail:      "Receivers cannot verify authorized senders. Spoofing is easier.",
 			Remediation: "Publish TXT: " + primary.domain + ` "v=spf1 include:_spf.provider.com -all"`,
 		})
@@ -137,18 +141,20 @@ func SPF(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 	lookupCount := countSPFDNSLookups(primary.record)
 	res.Facts = append(res.Facts, report.Fact{Label: "Potential DNS lookups", Value: fmt.Sprintf("%d", lookupCount), Kind: "dns"})
 	if lookupCount > 10 {
-		res.Status = worse(res.Status, report.SeverityFail)
+		res.Status = worse(res.Status, report.SeverityWarn)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity:    report.SeverityFail,
-			Title:       "SPF may exceed the 10-DNS-lookup limit",
+			ID:          "too-many-lookups",
+			Severity:    report.SeverityWarn,
+			Title:       "SPF exceeds the 10-DNS-lookup limit: receivers may treat SPF as broken",
 			Detail:      fmt.Sprintf("The record contains %d DNS-querying mechanisms/modifiers before recursive evaluation.", lookupCount),
 			Remediation: "Flatten or reduce include, a, mx, ptr, exists and redirect terms.",
 		})
 	} else if lookupCount >= 8 {
-		res.Status = worse(res.Status, report.SeverityWarn)
+		res.Status = worse(res.Status, report.SeverityLow)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn,
-			Title:    "SPF is close to the 10-DNS-lookup limit",
+			ID:       "near-lookup-limit",
+			Severity: report.SeverityLow,
+			Title:    "SPF is close to the 10-DNS-lookup limit: adding a sender may break it",
 			Detail:   fmt.Sprintf("The record contains %d DNS-querying mechanisms/modifiers before recursive evaluation.", lookupCount),
 		})
 	}
@@ -170,14 +176,16 @@ func SPF(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 		if l.record != "" {
 			res.Records = append(res.Records, fmt.Sprintf("%s TXT: %s", l.domain, l.record))
 			res.Findings = append(res.Findings, report.Finding{
+				ID:       "return-path-record",
 				Severity: report.SeverityInfo,
 				Title:    "Additional SPF record on " + l.domain,
 				Detail:   "MAIL FROM (Return-Path) uses a different domain than From. Per-RFC SPF is evaluated on this domain.",
 			})
 		} else if l.err == nil {
 			res.Findings = append(res.Findings, report.Finding{
+				ID:       "return-path-missing",
 				Severity: report.SeverityWarn,
-				Title:    "No SPF on " + l.domain,
+				Title:    "No SPF on Return-Path domain " + l.domain + ": SPF cannot pass for this mail",
 				Detail:   "Return-Path domain lacks SPF. MAIL FROM evaluation will fail per RFC.",
 			})
 			if up.SPF == "" {
@@ -216,7 +224,7 @@ func SPF(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 			res.Status = worse(res.Status, sev)
 		}
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: sev, Title: fmt.Sprintf("Local SPF evaluation: %s", r2),
+			ID: "local-eval", Severity: sev, Title: fmt.Sprintf("Local SPF evaluation: %s", r2),
 			Detail:   "Evaluated against Received-chain origin IP. Advisory — upstream MTA is authoritative.",
 			Evidence: ev,
 		})
@@ -224,10 +232,11 @@ func SPF(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 
 	if misAlign := checkSPFAlignment(msg); misAlign != "" {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "not-aligned",
 			Severity:    report.SeverityInfo,
-			Title:       "SPF domain not strictly aligned with From",
-			Detail:      misAlign + " — OK if same organizational domain (relaxed alignment, default).",
-			Remediation: "For strict alignment set aspf=s in DMARC record and use identical domain in MAIL FROM.",
+			Title:       "SPF domain does not align with From: SPF cannot satisfy DMARC for this message",
+			Detail:      misAlign + " — different organizational domains, so DMARC must rely on DKIM.",
+			Remediation: "Use a MAIL FROM (Return-Path) domain under the From organizational domain, or make sure DKIM is aligned.",
 		})
 	}
 
@@ -251,7 +260,7 @@ func analyzePolicy(res *report.CheckResult, rec string, driveStatus bool) {
 	switch {
 	case strings.Contains(lower, " -all"):
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityPass, Title: "SPF policy: -all (hardfail)",
+			ID: "policy-hardfail", Severity: report.SeverityPass, Title: "SPF policy is -all: unauthorized senders are rejected",
 			Detail: "Strongest policy. Unauthorized senders are rejected.",
 		})
 	case strings.Contains(lower, " ~all"):
@@ -259,8 +268,9 @@ func analyzePolicy(res *report.CheckResult, rec string, driveStatus bool) {
 			res.Status = worse(res.Status, report.SeverityWarn)
 		}
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "policy-softfail",
 			Severity:    report.SeverityWarn,
-			Title:       "SPF uses softfail (~all)",
+			Title:       "SPF uses softfail (~all): mail from unauthorized senders is usually still delivered",
 			Detail:      "Unauthorized senders trigger softfail; most receivers still deliver.",
 			Remediation: "Switch to -all once DMARC aggregate reports confirm no legitimate sender breaks.",
 		})
@@ -269,7 +279,7 @@ func analyzePolicy(res *report.CheckResult, rec string, driveStatus bool) {
 			res.Status = worse(res.Status, report.SeverityWarn)
 		}
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "SPF neutral (?all)",
+			ID: "policy-neutral", Severity: report.SeverityWarn, Title: "SPF is neutral (?all): unauthorized senders are not flagged",
 			Remediation: "Use -all (hardfail) or at least ~all (softfail).",
 		})
 	case strings.Contains(lower, " +all"):
@@ -277,7 +287,7 @@ func analyzePolicy(res *report.CheckResult, rec string, driveStatus bool) {
 			res.Status = worse(res.Status, report.SeverityFail)
 		}
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityFail, Title: "SPF allows all (+all)",
+			ID: "policy-pass-all", Severity: report.SeverityFail, Title: "SPF allows any server (+all): anyone can send as this domain",
 			Detail:      "Any IP passes SPF. Equivalent to no SPF.",
 			Remediation: "Replace +all with -all and explicit include: mechanisms.",
 		})
@@ -286,7 +296,7 @@ func analyzePolicy(res *report.CheckResult, rec string, driveStatus bool) {
 			res.Status = worse(res.Status, report.SeverityWarn)
 		}
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "SPF missing all-mechanism",
+			ID: "no-all", Severity: report.SeverityWarn, Title: "SPF has no all mechanism: unauthorized senders are not flagged",
 			Remediation: "Append -all at end of record.",
 		})
 	}

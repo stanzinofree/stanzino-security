@@ -15,7 +15,7 @@ import (
 // appended after that is unsigned and can be tampered with — a known
 // replay/append attack vector against forwarded mail (RFC 6376 §3.5).
 func DKIMBody(ctx context.Context, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "DKIM Body Coverage", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "dkim-body", Refs: []string{"RFC 6376 §3.7", "RFC 6376 §5.4"}, Name: "DKIM Body Coverage", Status: report.SeverityInfo}
 
 	if len(msg.DKIMHeaders) == 0 {
 		res.Summary = "no DKIM-Signature headers"
@@ -42,6 +42,7 @@ func DKIMBody(ctx context.Context, msg *eml.Message) report.CheckResult {
 		switch {
 		case !hasL:
 			res.Findings = append(res.Findings, report.Finding{
+				ID:       "full-body",
 				Severity: report.SeverityPass,
 				Title:    fmt.Sprintf("DKIM #%d (%s) covers full body (no l= tag)", i+1, idx),
 				Detail:   "Default per RFC 6376: signature covers the entire message body.",
@@ -53,8 +54,9 @@ func DKIMBody(ctx context.Context, msg *eml.Message) report.CheckResult {
 			n, err := strconv.Atoi(lRaw)
 			if err != nil {
 				res.Findings = append(res.Findings, report.Finding{
+					ID:       "l-malformed",
 					Severity: report.SeverityWarn,
-					Title:    fmt.Sprintf("DKIM #%d (%s) has malformed l= value %q", i+1, idx, lRaw),
+					Title:    fmt.Sprintf("DKIM #%d (%s) has malformed l= value %q: the signature may not verify", i+1, idx, lRaw),
 				})
 				worst = worse(worst, report.SeverityWarn)
 				continue
@@ -66,22 +68,25 @@ func DKIMBody(ctx context.Context, msg *eml.Message) report.CheckResult {
 			switch {
 			case n == 0:
 				res.Findings = append(res.Findings, report.Finding{
+					ID:          "body-unsigned",
 					Severity:    report.SeverityFail,
-					Title:       fmt.Sprintf("DKIM #%d (%s) signs zero body bytes (l=0)", i+1, idx),
+					Title:       fmt.Sprintf("DKIM #%d (%s) signs zero body bytes (l=0): the body can be replaced", i+1, idx),
 					Detail:      "Entire message body is unsigned. An attacker can replace the body without breaking the signature.",
 					Remediation: "Remove the l= tag from the signing configuration so the full body is covered.",
 				})
 				worst = worse(worst, report.SeverityFail)
 			case bodyLen > 0 && n < bodyLen-128:
 				res.Findings = append(res.Findings, report.Finding{
+					ID:          "partial-body",
 					Severity:    report.SeverityWarn,
-					Title:       fmt.Sprintf("DKIM #%d (%s) only signs first %d/%d body bytes", i+1, idx, n, bodyLen),
+					Title:       fmt.Sprintf("DKIM #%d (%s) only signs first %d/%d body bytes: content can be appended", i+1, idx, n, bodyLen),
 					Detail:      "Bytes after the signed prefix can be appended without invalidating the signature (RFC 6376 §3.5).",
 					Remediation: "Drop the l= tag unless mailing-list footer rewriting truly requires partial coverage.",
 				})
 				worst = worse(worst, report.SeverityWarn)
 			default:
 				res.Findings = append(res.Findings, report.Finding{
+					ID:       "body-covered",
 					Severity: report.SeverityPass,
 					Title:    fmt.Sprintf("DKIM #%d (%s) l=%d covers body within tolerance", i+1, idx, n),
 				})

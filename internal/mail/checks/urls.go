@@ -28,7 +28,7 @@ var uriblZones = []uriblZone{
 const maxScanDomains = 20
 
 func URLReputation(ctx context.Context, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "URL Reputation", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "url-reputation", Refs: []string{"RFC 5782"}, Name: "URL Reputation", Status: report.SeverityInfo}
 
 	domains := extractURLDomains(msg.Body, msg.FromDomain())
 	if len(domains) == 0 {
@@ -92,8 +92,9 @@ func URLReputation(ctx context.Context, msg *eml.Message) report.CheckResult {
 
 	for d, bls := range listedByDomain {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "listed",
 			Severity:    report.SeverityFail,
-			Title:       fmt.Sprintf("URL domain %s listed on %s", d, strings.Join(bls, ", ")),
+			Title:       fmt.Sprintf("Link in message points to blocklisted domain %s (%s)", d, strings.Join(bls, ", ")),
 			Detail:      "Domain in this email's body is on a URI blocklist — common indicator of phishing or malware.",
 			Remediation: "Treat as malicious; do not click. Submit to phishing-tank if not already known.",
 		})

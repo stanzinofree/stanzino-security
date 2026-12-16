@@ -13,16 +13,17 @@ import (
 )
 
 func DMARC(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "DMARC", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "dmarc", Refs: []string{"RFC 7489"}, Name: "DMARC", Status: report.SeverityInfo}
 	up := ParseUpstream(msg)
 
 	if up.DMARC != "" {
 		res.Status = VerdictToSeverity(up.DMARC)
 		res.Summary = "upstream verdict: " + up.DMARC
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "upstream-verdict",
 			Severity: res.Status,
-			Title:    "Upstream MTA reports DMARC=" + up.DMARC,
-			Detail:   "Verdict from receiving mail server (Authentication-Results header).",
+			Title:    "Receiving server reports DMARC=" + up.DMARC,
+			Detail:   "Verdict from the receiving mail server (Authentication-Results header).",
 		})
 	}
 
@@ -74,8 +75,9 @@ func DMARC(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckR
 			res.Summary = "DNS lookup failed: " + err.Error()
 		}
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "dns-error",
 			Severity: report.SeverityWarn,
-			Title:    "Local DNS lookup failed",
+			Title:    "DMARC record could not be looked up: protection unknown",
 			Detail:   err.Error(),
 		})
 		return res
@@ -99,8 +101,9 @@ func DMARC(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckR
 			res.Summary = "no DMARC record at _dmarc." + domain
 		}
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "missing",
 			Severity:    report.SeverityFail,
-			Title:       "DMARC record missing",
+			Title:       "No DMARC record: spoofed mail from this domain may be delivered",
 			Detail:      "Receivers have no policy on how to handle SPF/DKIM failures. Spoofed mail may be delivered.",
 			Remediation: fmt.Sprintf(`Publish TXT _dmarc.%s "v=DMARC1; p=none; rua=mailto:dmarc@%s"; monitor aggregate reports, then move to p=quarantine and p=reject.`, domain, domain),
 		})
@@ -111,8 +114,9 @@ func DMARC(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckR
 	if len(records) > 1 {
 		res.Status = worse(res.Status, report.SeverityFail)
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "multiple-records",
 			Severity:    report.SeverityFail,
-			Title:       "Multiple DMARC records",
+			Title:       "Multiple DMARC records: receivers ignore the policy",
 			Detail:      fmt.Sprintf("Found %d v=DMARC1 records at _dmarc.%s. Receivers cannot select a reliable policy.", len(records), domain),
 			Remediation: "Merge the tags into one DMARC TXT record and remove the duplicates.",
 		})
@@ -164,24 +168,24 @@ func DMARC(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckR
 	switch policy {
 	case "reject":
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityPass, Title: "DMARC policy: reject (strongest)",
+			ID: "policy-reject", Severity: report.SeverityPass, Title: "DMARC policy is reject: spoofed mail is refused",
 		})
 	case "quarantine":
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "DMARC policy: quarantine",
+			ID: "policy-quarantine", Severity: report.SeverityLow, Title: "DMARC policy is quarantine: spoofed mail goes to spam instead of being refused",
 			Remediation: "Move to p=reject once reports confirm no legitimate mail is failing.",
 		})
-		res.Status = worse(res.Status, report.SeverityWarn)
+		res.Status = worse(res.Status, report.SeverityLow)
 	case "none":
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "DMARC policy: none (monitor only)",
+			ID: "policy-none", Severity: report.SeverityWarn, Title: "DMARC policy is none: spoofed mail is still delivered",
 			Detail:      "Spoofed mail is NOT rejected. Policy must be tightened.",
 			Remediation: "Transition to p=quarantine (pct=25 → 100), then p=reject.",
 		})
 		res.Status = worse(res.Status, report.SeverityWarn)
 	default:
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityFail, Title: "DMARC policy missing/invalid",
+			ID: "policy-invalid", Severity: report.SeverityFail, Title: "DMARC policy (p=) missing or invalid: receivers ignore the record",
 			Remediation: "Add p=quarantine or p=reject to the record.",
 		})
 		res.Status = worse(res.Status, report.SeverityFail)
@@ -192,14 +196,15 @@ func DMARC(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckR
 		if err != nil || value < 0 || value > 100 {
 			res.Status = worse(res.Status, report.SeverityFail)
 			res.Findings = append(res.Findings, report.Finding{
+				ID:          "pct-invalid",
 				Severity:    report.SeverityFail,
-				Title:       "DMARC pct is invalid",
+				Title:       "DMARC pct= is invalid: the record may be ignored",
 				Detail:      "pct must be an integer between 0 and 100.",
 				Remediation: "Set pct to a value from 0 to 100.",
 			})
 		} else if value < 100 {
 			res.Findings = append(res.Findings, report.Finding{
-				Severity: report.SeverityWarn, Title: "DMARC pct < 100",
+				ID: "pct-partial", Severity: report.SeverityWarn, Title: "DMARC pct below 100: the policy covers only part of the spoofed mail",
 				Detail:      "Policy applied to a subset of mail only.",
 				Remediation: "Ramp pct to 100 once metrics allow.",
 			})
@@ -214,42 +219,44 @@ func DMARC(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckR
 		{name: "ruf", value: ruf},
 	} {
 		for _, issue := range invalidDMARCReportURIs(field.value) {
-			res.Status = worse(res.Status, report.SeverityWarn)
+			res.Status = worse(res.Status, report.SeverityLow)
 			res.Findings = append(res.Findings, report.Finding{
-				Severity:    report.SeverityWarn,
-				Title:       fmt.Sprintf("Invalid DMARC %s URI", field.name),
+				ID:          field.name + "-invalid-uri",
+				Severity:    report.SeverityLow,
+				Title:       fmt.Sprintf("Invalid DMARC %s address: reports will not arrive", field.name),
 				Detail:      issue,
 				Remediation: fmt.Sprintf("Use comma-separated mailto: URIs in %s=.", field.name),
 			})
 		}
 		for _, issue := range externalDMARCReportIssues(ctx, r, domain, field.value) {
-			res.Status = worse(res.Status, report.SeverityWarn)
+			res.Status = worse(res.Status, report.SeverityLow)
 			res.Findings = append(res.Findings, report.Finding{
-				Severity:    report.SeverityWarn,
-				Title:       fmt.Sprintf("Autorizzazione esterna DMARC %s da verificare", field.name),
+				ID:          field.name + "-external-unauthorized",
+				Severity:    report.SeverityLow,
+				Title:       fmt.Sprintf("External DMARC %s destination not authorized: receivers may not send reports", field.name),
 				Detail:      issue,
-				Remediation: "Pubblica TXT v=DMARC1 su <destinazione>._report._dmarc.<dominio> oppure usa una destinazione dello stesso dominio.",
+				Remediation: "Publish TXT v=DMARC1 at <destination>._report._dmarc.<domain>, or use a destination in the same domain.",
 			})
 		}
 	}
 
 	if rua == "" {
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "no rua= (aggregate reports)",
+			ID: "no-rua", Severity: report.SeverityLow, Title: "No DMARC aggregate reports (rua=): no visibility into who sends as this domain",
 			Remediation: "Add rua=mailto:dmarc-agg@yourdomain to receive visibility into who sends on your behalf.",
 		})
-		res.Status = worse(res.Status, report.SeverityWarn)
+		res.Status = worse(res.Status, report.SeverityLow)
 	}
 	if ruf == "" {
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityInfo, Title: "no ruf= (forensic reports)",
+			ID: "no-ruf", Severity: report.SeverityInfo, Title: "No DMARC forensic reports (ruf=)",
 			Remediation: "Optional: ruf=mailto:dmarc-forensic@yourdomain (few receivers support it).",
 		})
 	}
 
 	if adkim == "s" || aspf == "s" {
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityInfo, Title: "strict alignment configured",
+			ID: "strict-alignment", Severity: report.SeverityInfo, Title: "Strict DMARC alignment configured",
 			Detail: "adkim/aspf = s requires exact domain match.",
 		})
 	}
@@ -285,16 +292,18 @@ func DMARC(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckR
 
 		if !spfAligned && !dkimAligned {
 			res.Findings = append(res.Findings, report.Finding{
+				ID:          "not-aligned",
 				Severity:    report.SeverityFail,
-				Title:       "DMARC alignment FAIL — neither SPF nor DKIM aligns with From",
+				Title:       "DMARC alignment fails: neither SPF nor DKIM matches the From domain, so this message fails DMARC",
 				Detail:      fmt.Sprintf("From=%s SPF-domain=%s DKIM-d=%s", fromDom, rp, dkimDom),
 				Remediation: "Align Return-Path or DKIM d= with the From domain (relaxed = same org domain; strict = exact match).",
 			})
 			res.Status = worse(res.Status, report.SeverityFail)
 		} else {
 			res.Findings = append(res.Findings, report.Finding{
+				ID:       "aligned",
 				Severity: report.SeverityPass,
-				Title:    fmt.Sprintf("alignment OK (spf=%t dkim=%t)", spfAligned, dkimAligned),
+				Title:    fmt.Sprintf("DMARC alignment OK (spf=%t dkim=%t)", spfAligned, dkimAligned),
 			})
 		}
 	}
@@ -324,8 +333,10 @@ func policySeverity(p string) report.Severity {
 	case "reject":
 		return report.SeverityPass
 	case "quarantine":
+		return report.SeverityLow
+	case "none":
 		return report.SeverityWarn
-	case "none", "":
+	case "":
 		return report.SeverityFail
 	}
 	return report.SeverityInfo
@@ -392,9 +403,9 @@ func externalDMARCReportIssues(ctx context.Context, r *dns.Resolver, source, val
 		}
 		if !allowed {
 			if lookupErr != nil {
-				issues = append(issues, fmt.Sprintf("%s è esterno e il controllo DNS di autorizzazione è fallito: %v", raw, lookupErr))
+				issues = append(issues, fmt.Sprintf("%s is external and the DNS authorization lookup failed: %v", raw, lookupErr))
 			} else {
-				issues = append(issues, fmt.Sprintf("%s è esterno ma manca TXT v=DMARC1 su %s", raw, exact))
+				issues = append(issues, fmt.Sprintf("%s is external but there is no TXT v=DMARC1 at %s", raw, exact))
 			}
 		}
 	}

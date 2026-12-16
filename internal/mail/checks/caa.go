@@ -13,7 +13,7 @@ import (
 )
 
 func CAA(ctx context.Context, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "CAA", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "caa", Refs: []string{"RFC 8659"}, Name: "CAA", Status: report.SeverityInfo}
 	domain := msg.FromDomain()
 	if domain == "" {
 		return res
@@ -22,11 +22,12 @@ func CAA(ctx context.Context, msg *eml.Message) report.CheckResult {
 
 	target, records := walkCAA(ctx, domain)
 	if len(records) == 0 {
-		res.Status = report.SeverityInfo
+		res.Status = report.SeverityLow
 		res.Summary = "no CAA records on " + domain + " or parents"
 		res.Findings = append(res.Findings, report.Finding{
-			Severity:    report.SeverityInfo,
-			Title:       "CAA not configured",
+			ID:          "missing",
+			Severity:    report.SeverityLow,
+			Title:       "CAA not configured: any certificate authority may issue certificates for this domain",
 			Detail:      "CAA pins which CAs may issue certificates for this domain. Without CAA, any publicly-trusted CA may issue.",
 			Remediation: fmt.Sprintf("Publish: %s. CAA 0 issue \"letsencrypt.org\" (and 0 iodef \"mailto:security@%s\").", domain, domain),
 		})
@@ -45,14 +46,16 @@ func CAA(ctx context.Context, msg *eml.Message) report.CheckResult {
 		}
 	}
 	res.Findings = append(res.Findings, report.Finding{
+		ID:       "published",
 		Severity: report.SeverityPass,
 		Title:    "CAA published on " + target,
 		Detail:   "Publicly-trusted CAs are restricted to those listed; misissuance is prevented at policy layer.",
 	})
 	if !hasIodef {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "no-iodef",
 			Severity:    report.SeverityInfo,
-			Title:       "No CAA iodef tag",
+			Title:       "No CAA iodef tag: CAs have no contact for misissuance reports",
 			Detail:      "iodef is the contact for misissuance reports.",
 			Remediation: fmt.Sprintf("Add: %s. CAA 0 iodef \"mailto:security@%s\"", target, domain),
 		})

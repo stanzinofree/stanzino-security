@@ -16,5 +16,36 @@
 - Null MX (RFC 7505) no longer reported as a broken MX by coherence, STARTTLS and DANE checks.
 - Origin IP ignores link-local addresses.
 
+### Finding IDs and severities (phase B)
+- Every check sets an explicit ID and its references (RFCs); finding IDs are
+  `mail.<check>.<finding>`, listed in `docs/checks.md`. Enforced per file by
+  `internal/mail/checks/ids_test.go`, which also rejects non-English text.
+- New `low` severity for missing hardening with no exposure today.
+- Severity review against the scale in AGENTS.md. Notable changes:
+  - high: STARTTLS missing on an MX (plaintext delivery); DKIM keys < 1024 bits.
+  - medium (was high): SPF > 10 lookups; legacy TLS offered; mixed-script domains;
+    domain younger than 30 days.
+  - low: MTA-STS / TLS-RPT not configured; DMARC p=quarantine; no DMARC rua;
+    DNSSEC not signed; CAA missing; DKIM 1024-2047 bits.
+  - info: BIMI and VMC (branding, not security); single mail provider; transit time.
+- Null MX domains (RFC 7505) skip inbound transport checks instead of reporting
+  their absence.
+
+### Fixed
+- MTA-STS in enforce mode erased earlier warnings (missing id=, wrong Content-Type).
+- TLS-RPT rejected valid https: report URIs (RFC 8460 §3).
+- DKIM key records without the optional v= tag were reported as missing (RFC 6376 §3.6.1).
+- rsa-sha1 was reported twice; MX-as-CNAME was reported by two checks.
+- DNSSEC AD=0 on a signed zone is reported as "not validated" (medium): it can
+  come from a non-validating resolver, not only from a broken chain.
+
 ### Known
-- Finding IDs are derived from titles and will change before 1.0. Do not map on them yet.
+- Finding IDs may still change until 1.0.
+- `received.negative-transit` can never fire (min/max timestamps).
+- `idn.mixed-script` flags legitimate Japanese labels (Han + Kana).
+- `url-reputation`: partial DNS blocking still reports a pass; findings in map order.
+- `mx-posture.tls-legacy` cannot fire: the probe uses Go's default TLS 1.2 minimum.
+- Port 25 blocked by the scanner's own network shows as `mx-unreachable` (medium).
+- Overlaps left: DKIM `l=` (dkim, dkim-body); weak DKIM key (dkim, headers).
+- `headers` parses only PKIX DKIM keys; `dmarc` alignment uses the first DKIM signature;
+  `spf` lookup count ignores nested includes.

@@ -30,7 +30,7 @@ type ctEntry struct {
 //	cert flood (>10 / 7d) -> WARN (compromise-watch indicator)
 //	new issuer in last 30d among many issuers -> INFO
 func CTLog(ctx context.Context, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "CT Log", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "ct-log", Refs: []string{"RFC 9162"}, Name: "CT Log", Status: report.SeverityInfo}
 	domain := msg.FromDomain()
 	if domain == "" {
 		return res
@@ -92,6 +92,7 @@ func CTLog(ctx context.Context, msg *eml.Message) report.CheckResult {
 		issuerList := topIssuers(issuers, 5)
 		for _, it := range issuerList {
 			res.Findings = append(res.Findings, report.Finding{
+				ID:       "issuer",
 				Severity: report.SeverityInfo,
 				Title:    fmt.Sprintf("Issuer %q — %d cert(s)", it.name, it.count),
 			})
@@ -103,8 +104,9 @@ func CTLog(ctx context.Context, msg *eml.Message) report.CheckResult {
 		res.Status = report.SeverityWarn
 		res.Summary = fmt.Sprintf("cert flood: %d new certs in last 7 days", last7)
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "issuance-burst",
 			Severity:    report.SeverityWarn,
-			Title:       fmt.Sprintf("Unusual issuance volume: %d certs in 7d", last7),
+			Title:       fmt.Sprintf("Unusual certificate issuance volume, possible compromise: %d certs in 7d", last7),
 			Detail:      "A burst of newly-issued certificates can indicate compromise or aggressive subdomain enumeration. Worth investigating in a forensic context.",
 			Remediation: "Inspect crt.sh history; correlate against known internal CI/CD or hostname rollout activity.",
 		})

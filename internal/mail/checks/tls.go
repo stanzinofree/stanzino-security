@@ -15,7 +15,7 @@ import (
 )
 
 func TLS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "MX / STARTTLS", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "starttls", Refs: []string{"RFC 3207", "RFC 8996"}, Name: "MX / STARTTLS", Status: report.SeverityInfo}
 	domain := msg.FromDomain()
 	if domain == "" {
 		return res
@@ -37,7 +37,7 @@ func TLS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 		return res
 	}
 
-	anyBad := false
+	worst := report.SeverityPass
 	for _, mx := range mxs {
 		select {
 		case <-ctx.Done():
@@ -48,38 +48,46 @@ func TLS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRes
 		}
 		res.Records = append(res.Records, fmt.Sprintf("%d %s", mx.Pref, mx.Host))
 		res.Facts = append(res.Facts, report.Fact{Label: "MX", Value: fmt.Sprintf("%d %s", mx.Pref, mx.Host), Kind: "mx"})
-		ok, note := probeSTARTTLS(ctx, mx.Host)
+		outcome, note := probeSTARTTLS(ctx, mx.Host)
 		ev := []string{fmt.Sprintf("%s: %s", mx.Host, note)}
-		if ok {
-			res.Facts = append(res.Facts, report.Fact{Label: "TLS", Value: note, Kind: "tls", Status: report.SeverityPass})
-			res.Findings = append(res.Findings, report.Finding{
-				Severity: report.SeverityPass, Title: "STARTTLS OK on " + mx.Host, Evidence: ev,
-			})
-		} else {
-			anyBad = true
-			res.Facts = append(res.Facts, report.Fact{Label: "TLS", Value: note, Kind: "tls", Status: report.SeverityWarn})
-			res.Findings = append(res.Findings, report.Finding{
-				Severity: report.SeverityWarn, Title: "STARTTLS probe issue on " + mx.Host, Evidence: ev,
-				Remediation: "Ensure MX MTA advertises STARTTLS with a valid cert matching the MX hostname.",
-			})
+		res.Facts = append(res.Facts, report.Fact{Label: "TLS", Value: note, Kind: "tls", Status: outcome.severity})
+		finding := report.Finding{
+			ID: outcome.id, Severity: outcome.severity, Title: fmt.Sprintf(outcome.title, mx.Host), Evidence: ev,
 		}
+		if outcome.severity != report.SeverityPass {
+			finding.Remediation = "Ensure MX MTA advertises STARTTLS with a valid cert matching the MX hostname."
+		}
+		res.Findings = append(res.Findings, finding)
+		worst = worse(worst, outcome.severity)
 	}
-	if anyBad {
-		res.Status = report.SeverityWarn
-	} else {
-		res.Status = report.SeverityPass
-	}
+	res.Status = worst
 	return res
 }
 
-func probeSTARTTLS(ctx context.Context, host string) (bool, string) {
+// starttlsOutcome classifies one STARTTLS probe; title takes the MX host.
+type starttlsOutcome struct {
+	id       string
+	severity report.Severity
+	title    string
+}
+
+var (
+	starttlsOK          = starttlsOutcome{"starttls-ok", report.SeverityPass, "Mail server %s encrypts incoming mail (STARTTLS)"}
+	starttlsUnreachable = starttlsOutcome{"mx-unreachable", report.SeverityWarn, "Mail server %s not reachable on port 25: delivery may fail"}
+	starttlsSMTPError   = starttlsOutcome{"smtp-error", report.SeverityWarn, "Mail server %s returned an SMTP error before encryption"}
+	starttlsMissing     = starttlsOutcome{"no-starttls", report.SeverityFail, "Mail server %s does not offer encryption: mail arrives in plaintext"}
+	starttlsCertInvalid = starttlsOutcome{"cert-invalid", report.SeverityWarn, "Mail server %s presents an untrusted TLS certificate"}
+	starttlsFailed      = starttlsOutcome{"starttls-failed", report.SeverityWarn, "Encryption handshake with mail server %s failed"}
+)
+
+func probeSTARTTLS(ctx context.Context, host string) (starttlsOutcome, string) {
 	addr := net.JoinHostPort(host, "25")
 	probeCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	d := net.Dialer{Timeout: 4 * time.Second}
 	conn, err := d.DialContext(probeCtx, "tcp", addr)
 	if err != nil {
-		return false, "dial: " + err.Error()
+		return starttlsUnreachable, "dial: " + err.Error()
 	}
 	defer conn.Close()
 	if deadline, ok := probeCtx.Deadline(); ok {
@@ -88,28 +96,28 @@ func probeSTARTTLS(ctx context.Context, host string) (bool, string) {
 
 	c, err := smtp.NewClient(conn, host)
 	if err != nil {
-		return false, "smtp: " + err.Error()
+		return starttlsSMTPError, "smtp: " + err.Error()
 	}
 	defer c.Close()
 
 	if ok, _ := c.Extension("STARTTLS"); !ok {
-		return false, "no STARTTLS advertised"
+		return starttlsMissing, "no STARTTLS advertised"
 	}
 	cfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
 	if err := c.StartTLS(cfg); err != nil {
 		if strings.Contains(err.Error(), "x509") {
-			return false, "STARTTLS cert error: " + err.Error()
+			return starttlsCertInvalid, "STARTTLS cert error: " + err.Error()
 		}
-		return false, "STARTTLS error: " + err.Error()
+		return starttlsFailed, "STARTTLS error: " + err.Error()
 	}
 	state, ok := c.TLSConnectionState()
 	if !ok {
-		return true, "STARTTLS established (no state)"
+		return starttlsOK, "STARTTLS established (no state)"
 	}
 	if len(state.PeerCertificates) == 0 {
-		return true, fmt.Sprintf("TLS %s, no peer certificate presented", tlsVersion(state.Version))
+		return starttlsOK, fmt.Sprintf("TLS %s, no peer certificate presented", tlsVersion(state.Version))
 	}
-	return true, fmt.Sprintf("TLS %s, cert CN=%s", tlsVersion(state.Version), state.PeerCertificates[0].Subject.CommonName)
+	return starttlsOK, fmt.Sprintf("TLS %s, cert CN=%s", tlsVersion(state.Version), state.PeerCertificates[0].Subject.CommonName)
 }
 
 func tlsVersion(v uint16) string {
