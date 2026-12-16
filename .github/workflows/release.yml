@@ -8,11 +8,11 @@ permissions: {}
 
 jobs:
   release:
-    uses: stanzinofree/stanzino-ci/.github/workflows/release-go.yml@5a4083f39643a5aeb156055321f6ef5173ffe518 # main 2026-12-16
+    uses: stanzinofree/stanzino-ci/.github/workflows/release-go.yml@a7af934477408d79ae21c62b610d43801a6aafe9 # main 2026-12-16
     with:
       name: ssec
       package: ./cmd/ssec
-      toolbox: ghcr.io/stanzinofree/stanzino-toolbox@sha256:3a0d7284b9eedefc50512eeabcb7e9fa51a070ca16bcfd08ceb2d198cf23eeb1
+      toolbox: ghcr.io/stanzinofree/stanzino-toolbox@sha256:f41af521def4bef22f8b692a796313807b92e66c38fc219a12db2669524d2f48
     permissions:
       contents: write
       id-token: write
