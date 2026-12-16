@@ -1,0 +1,9 @@
+[
+  {
+    "tool": "gosec",
+    "rule": "G304",
+    "path": "cmd/ssec/main.go",
+    "reason": "readEML opens the path the user passes with --eml; reading a user-chosen file is the feature. Size capped at 25 MB.",
+    "expires": "2027-03-15"
+  }
+]
