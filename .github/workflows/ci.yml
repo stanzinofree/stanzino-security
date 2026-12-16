@@ -1,0 +1,18 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  check:
+    uses: stanzinofree/stanzino-ci/.github/workflows/check.yml@5a4083f39643a5aeb156055321f6ef5173ffe518 # main 2026-12-16
+    with:
+      toolbox: ghcr.io/stanzinofree/stanzino-toolbox@sha256:3a0d7284b9eedefc50512eeabcb7e9fa51a070ca16bcfd08ceb2d198cf23eeb1
+      upload-sarif: true
+    permissions:
+      contents: read
+      security-events: write
