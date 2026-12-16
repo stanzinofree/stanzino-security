@@ -7,7 +7,7 @@ import (
 )
 
 func TestRoundTripAndValidation(t *testing.T) {
-	r := New("dns", "example.com")
+	r := New("mail", "example.com")
 	r.Add(Finding{ID: "dns.dmarc.missing", Severity: SevHigh, Title: "No DMARC record"})
 
 	var buf bytes.Buffer
@@ -19,7 +19,7 @@ func TestRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("round trip failed: %v %+v", err, back)
 	}
 
-	r.Add(Finding{ID: "dns.x", Severity: "critical", Title: "bad"})
+	r.Add(Finding{ID: "mail.x", Severity: "critical", Title: "bad"})
 	if r.Write(&buf) == nil {
 		t.Fatal("unknown severity must be rejected")
 	}

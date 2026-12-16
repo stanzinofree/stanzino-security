@@ -10,7 +10,8 @@ Nothing leaves your machine: no SaaS, no telemetry.
 
 | Command | Checks | Status |
 |---|---|---|
-| `ssec dns <domain>` | SPF, DKIM, DMARC, MTA-STS, TLS-RPT, DNSSEC, CAA | planned (from MailChecker) |
+| `ssec mail <domain>` | SPF, DMARC, BIMI, MTA-STS, TLS-RPT, STARTTLS, DNSSEC, CAA, DANE, MX | available |
+| `ssec mail --eml <file>` | + DKIM, ARC, Authentication-Results, headers, Received chain, IDN | available |
 | `ssec web <url>` | TLS, security headers, CSP, cookies, security.txt | planned |
 | `ssec host` | identity, persistence, binary drift, outbound, logs, SSH | planned (from kscr) |
 | `ssec f2b` | fail2ban jail audit, coverage gaps, ban stats | planned (from f2b-audit) |
@@ -33,7 +34,7 @@ arrive as new zips, announced by email.
 ```json
 {
   "schema": 1,
-  "module": "dns",
+  "module": "mail",
   "target": "example.com",
   "scanned_at": "2026-12-16T10:00:00Z",
   "findings": [
@@ -46,8 +47,23 @@ arrive as new zips, announced by email.
 Severities: `high`, `medium`, `low`, `info`, `ok`. Finding IDs are stable
 across releases; changing the shape bumps `schema`.
 
+## Usage
+
+```sh
+go build -o ssec ./cmd/ssec
+./ssec mail example.com                      # summary, exit 1 if any high finding
+./ssec mail -v example.com                   # details, fixes, raw records
+./ssec mail --eml message.eml --json > r.json
+./ssec mail --online example.com             # + CT logs, RDAP (third-party services)
+```
+
+Without `--online` the only network traffic is DNS (system/public resolvers,
+DoH fallback) and SMTP connections to the domain's own MX hosts.
+
+All checks and their sources: `docs/checks.md`.
+
 ## Development
 
 ```sh
-go test ./...
+go vet ./... && go test ./...
 ```

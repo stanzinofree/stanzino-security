@@ -4,3 +4,4 @@
 .envrc
 .secrets
 .DS_Store
+.security/out/
