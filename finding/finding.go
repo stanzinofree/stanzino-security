@@ -39,13 +39,14 @@ type Finding struct {
 	Title       string   `json:"title"`
 	Detail      string   `json:"detail,omitempty"`
 	Remediation string   `json:"remediation,omitempty"`
-	Refs        []string `json:"refs,omitempty"` // RFCs, CIS ids, docs URLs
+	Evidence    []string `json:"evidence,omitempty"` // raw records, lines, values the judgment rests on
+	Refs        []string `json:"refs,omitempty"`     // RFCs, CIS ids, docs URLs
 }
 
 // Report is what a module writes: one target, one run.
 type Report struct {
 	Schema    int       `json:"schema"`
-	Module    string    `json:"module"` // dns, web, host, f2b
+	Module    string    `json:"module"` // mail, web, host, f2b
 	Target    string    `json:"target"` // domain, URL or hostname
 	ScannedAt time.Time `json:"scanned_at"`
 	Findings  []Finding `json:"findings"`
