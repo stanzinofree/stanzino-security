@@ -25,8 +25,8 @@ Nothing leaves your machine: no SaaS, no telemetry.
 | | Remediation playbooks, hardened fail2ban jail catalog |
 | | Evidence pack, scheduled runs, email alerts |
 
-Pro access: buy on Gumroad, give your GitHub username, get read access to
-`stanzino-security-pro`.
+Pro: buy on Gumroad, download the release zip (checksums included). Updates
+arrive as new zips, announced by email.
 
 ## Output contract
 
