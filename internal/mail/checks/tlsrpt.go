@@ -12,7 +12,7 @@ import (
 )
 
 func TLSRPT(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "TLS-RPT", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "tls-rpt", Refs: []string{"RFC 8460"}, Name: "TLS-RPT", Status: report.SeverityInfo}
 	domain := msg.FromDomain()
 	if domain == "" {
 		return res
@@ -23,10 +23,10 @@ func TLSRPT(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 	)
 	txts, err := r.TXT(ctx, "_smtp._tls."+domain)
 	if err != nil {
-		res.Status = report.SeverityWarn
+		res.Status = report.SeverityInfo
 		res.Summary = "DNS error: " + err.Error()
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "DNS lookup failed",
+			ID: "lookup-failed", Severity: report.SeverityInfo, Title: "TLS-RPT lookup failed: could not be checked",
 			Detail: err.Error(),
 		})
 		return res
@@ -43,10 +43,10 @@ func TLSRPT(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 		rec = records[0]
 	}
 	if rec == "" {
-		res.Status = report.SeverityWarn
+		res.Status = report.SeverityLow
 		res.Summary = "no TLS-RPT record"
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "TLS-RPT not configured",
+			ID: "missing", Severity: report.SeverityLow, Title: "TLS-RPT not configured: encryption failures toward this domain go unreported",
 			Detail:      "Without TLS-RPT you receive no reports on TLS/MTA-STS delivery failures.",
 			Remediation: `Publish TXT _smtp._tls.` + domain + ` "v=TLSRPTv1; rua=mailto:tls-reports@` + domain + `"`,
 		})
@@ -55,10 +55,11 @@ func TLSRPT(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 	res.Records = append(res.Records, rec)
 	res.Status = report.SeverityPass
 	if len(records) > 1 {
-		res.Status = worse(res.Status, report.SeverityWarn)
+		res.Status = worse(res.Status, report.SeverityLow)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn,
-			Title:    "Multiple TLS-RPT records",
+			ID:       "multiple-records",
+			Severity: report.SeverityLow,
+			Title:    "Multiple TLS-RPT records: senders may send no reports",
 			Detail:   fmt.Sprintf("Found %d v=TLSRPTv1 records; publish one authoritative record.", len(records)),
 		})
 	}
@@ -71,23 +72,29 @@ func TLSRPT(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 		res.Facts = append(res.Facts, report.Fact{Label: "rua=", Value: tags["rua"], Kind: "rua"})
 		for _, raw := range strings.Split(tags["rua"], ",") {
 			u, err := url.Parse(strings.TrimSpace(raw))
-			if err != nil || u.Scheme != "mailto" || u.Opaque == "" {
-				res.Status = worse(res.Status, report.SeverityWarn)
+			if err != nil || !validRUA(u) {
+				res.Status = worse(res.Status, report.SeverityLow)
 				res.Findings = append(res.Findings, report.Finding{
-					Severity:    report.SeverityWarn,
-					Title:       "Invalid TLS-RPT rua URI",
-					Detail:      fmt.Sprintf("%q is not a valid mailto URI.", strings.TrimSpace(raw)),
-					Remediation: "Use comma-separated mailto: URIs in rua=.",
+					ID:          "rua-invalid",
+					Severity:    report.SeverityLow,
+					Title:       "Invalid TLS-RPT rua URI: reports cannot be delivered",
+					Detail:      fmt.Sprintf("%q is not a valid mailto: or https: URI.", strings.TrimSpace(raw)),
+					Remediation: "Use comma-separated mailto: or https: URIs in rua= (RFC 8460 §3).",
 				})
 			}
 		}
 	}
 	if tags["rua"] == "" {
-		res.Status = worse(res.Status, report.SeverityWarn)
+		res.Status = worse(res.Status, report.SeverityLow)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "TLS-RPT missing rua=",
+			ID: "rua-missing", Severity: report.SeverityLow, Title: "TLS-RPT record has no rua=: no one receives the reports",
 			Remediation: "Add rua=mailto:tls-reports@yourdomain",
 		})
 	}
 	return res
+}
+
+// validRUA accepts the two report URI schemes RFC 8460 §3 defines.
+func validRUA(u *url.URL) bool {
+	return (u.Scheme == "mailto" && u.Opaque != "") || (u.Scheme == "https" && u.Host != "")
 }

@@ -10,9 +10,9 @@ import (
 	"github.com/stanzinofree/stanzino-security/internal/mail/report"
 )
 
-// DNSCoherence verifica che il dominio e i suoi MX abbiano destinazioni DNS utilizzabili.
+// DNSCoherence checks that the domain's MX hosts have usable DNS targets.
 func DNSCoherence(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "DNS / Coherence", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "dns-coherence", Refs: []string{"RFC 5321 §5.1", "RFC 2181 §10.3"}, Name: "DNS / Coherence", Status: report.SeverityInfo}
 	domain := msg.FromDomain()
 	if domain == "" {
 		return res
@@ -21,11 +21,11 @@ func DNSCoherence(ctx context.Context, r *dns.Resolver, msg *eml.Message) report
 
 	mxs, err := r.MX(ctx, domain)
 	if err != nil {
-		res.Summary = "MX lookup non disponibile"
-		res.Findings = append(res.Findings, report.Finding{Severity: report.SeverityInfo, Title: "Coerenza DNS non verificabile", Detail: err.Error()})
+		res.Summary = "MX lookup unavailable"
+		res.Findings = append(res.Findings, report.Finding{ID: "lookup-failed", Severity: report.SeverityInfo, Title: "MX lookup failed: DNS coherence could not be checked", Detail: err.Error()})
 		return res
 	}
-	if len(mxs) == 0 || isNullMX(mxs) {
+	if len(mxs) == 0 || IsNullMX(mxs) {
 		res.Summary = "no MX to verify"
 		return res
 	}
@@ -37,28 +37,28 @@ func DNSCoherence(ctx context.Context, r *dns.Resolver, msg *eml.Message) report
 		aaaa, _ := r.AAAA(ctx, host)
 		cname, _ := r.CNAME(ctx, host)
 		addresses := len(a) + len(aaaa)
-		value := fmt.Sprintf("%d %s → %d indirizzi", mx.Pref, host, addresses)
+		value := fmt.Sprintf("%d %s → %d addresses", mx.Pref, host, addresses)
 		if cname != "" {
 			value += "; CNAME=" + cname
 			res.Status = worse(res.Status, report.SeverityWarn)
-			res.Findings = append(res.Findings, report.Finding{Severity: report.SeverityWarn, Title: "MX target configurato come CNAME: " + host, Detail: "Un MX dovrebbe puntare direttamente a un hostname con A/AAAA; gli alias possono creare problemi di consegna e validazione.", Remediation: "Punta il record MX a un hostname canonico con record A/AAAA propri."})
+			res.Findings = append(res.Findings, report.Finding{ID: "mx-cname", Severity: report.SeverityWarn, Title: "MX target is a CNAME: " + host + ": some senders may fail to deliver", Detail: "An MX should point directly to a hostname with A/AAAA records; aliases can cause delivery and validation problems.", Remediation: "Point the MX record to a canonical hostname with its own A/AAAA records."})
 		}
 		res.Records = append(res.Records, value)
 		if addresses == 0 {
 			broken++
-			res.Findings = append(res.Findings, report.Finding{Severity: report.SeverityFail, Title: "MX senza destinazione A/AAAA: " + host, Detail: "Il server MX non risolve su IPv4 o IPv6; la ricezione può fallire.", Remediation: "Pubblica almeno un record A o AAAA valido per l'hostname MX oppure correggi il record MX."})
+			res.Findings = append(res.Findings, report.Finding{ID: "mx-no-address", Severity: report.SeverityFail, Title: "MX " + host + " has no A/AAAA address: mail cannot be delivered to it", Detail: "The MX host resolves to neither IPv4 nor IPv6; inbound delivery can fail.", Remediation: "Publish at least one valid A or AAAA record for the MX hostname, or fix the MX record."})
 		}
 	}
 	if broken > 0 {
 		res.Status = report.SeverityFail
-		res.Summary = fmt.Sprintf("%d/%d MX senza indirizzo utilizzabile", broken, len(mxs))
+		res.Summary = fmt.Sprintf("%d/%d MX without a usable address", broken, len(mxs))
 	} else {
 		if res.Status < report.SeverityWarn {
 			res.Status = report.SeverityPass
 		}
-		res.Summary = fmt.Sprintf("%d MX con destinazione DNS verificabile", len(mxs))
+		res.Summary = fmt.Sprintf("%d MX with verifiable DNS targets", len(mxs))
 		if res.Status == report.SeverityPass {
-			res.Findings = append(res.Findings, report.Finding{Severity: report.SeverityPass, Title: "MX coerenti con A/AAAA"})
+			res.Findings = append(res.Findings, report.Finding{ID: "mx-resolvable", Severity: report.SeverityPass, Title: "All MX hosts resolve to A/AAAA addresses"})
 		}
 	}
 	return res

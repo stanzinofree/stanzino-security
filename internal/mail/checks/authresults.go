@@ -9,7 +9,7 @@ import (
 )
 
 func AuthResults(ctx context.Context, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "Authentication-Results (upstream)", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "auth-results", Refs: []string{"RFC 8601"}, Name: "Authentication-Results (upstream)", Status: report.SeverityInfo}
 	if len(msg.AuthResults) == 0 {
 		res.Summary = "no Authentication-Results header"
 		return res
@@ -32,8 +32,9 @@ func AuthResults(ctx context.Context, msg *eml.Message) report.CheckResult {
 					sev = report.SeverityWarn
 				}
 				res.Findings = append(res.Findings, report.Finding{
+					ID:       mech + "-verdict",
 					Severity: sev,
-					Title:    "upstream " + mech + "=" + val,
+					Title:    "Receiving server reports " + mech + "=" + val,
 				})
 				res.Status = worse(res.Status, sev)
 			}

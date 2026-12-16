@@ -42,8 +42,10 @@ func Run(opts Options) (*finding.Report, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
+	resolver := dns.NewWithMode(opts.Timeout, opts.DNSMode)
+	mxs, _ := resolver.MX(ctx, domain) // lookup errors surface in the MX checks themselves
 	rpt := finding.New("mail", domain)
-	for _, c := range plan(dns.NewWithMode(opts.Timeout, opts.DNSMode), msg, opts) {
+	for _, c := range plan(resolver, msg, opts, checks.IsNullMX(mxs)) {
 		for _, f := range convert(c(ctx)) {
 			rpt.Add(f)
 		}
@@ -68,8 +70,10 @@ func message(opts Options) (*eml.Message, error) {
 }
 
 // plan lists the checks for this run. Domain checks always run; message
-// checks need an .eml; third-party lookups need opts.Online.
-func plan(r *dns.Resolver, msg *eml.Message, opts Options) []check {
+// checks need an .eml; third-party lookups need opts.Online. A null MX
+// domain (RFC 7505) receives no mail: inbound transport checks would only
+// report the absence of things it must not have.
+func plan(r *dns.Resolver, msg *eml.Message, opts Options, nullMX bool) []check {
 	withR := func(f func(context.Context, *dns.Resolver, *eml.Message) report.CheckResult) check {
 		return func(ctx context.Context) report.CheckResult { return f(ctx, r, msg) }
 	}
@@ -78,9 +82,12 @@ func plan(r *dns.Resolver, msg *eml.Message, opts Options) []check {
 	}
 
 	list := []check{
-		withR(checks.SPF), withR(checks.DMARC), withR(checks.BIMI), withR(checks.MTASTS),
-		withR(checks.TLSRPT), withR(checks.TLS), withR(checks.DNSSEC), noR(checks.CAA),
-		withR(checks.DANE), withR(checks.MXPosture), withR(checks.DNSCoherence),
+		withR(checks.SPF), withR(checks.DMARC), withR(checks.BIMI), withR(checks.DNSSEC),
+		noR(checks.CAA), withR(checks.MXPosture),
+	}
+	if !nullMX {
+		list = append(list, withR(checks.MTASTS), withR(checks.TLSRPT), withR(checks.TLS),
+			withR(checks.DANE), withR(checks.DNSCoherence))
 	}
 	hasMessage := len(opts.EML) > 0
 	if hasMessage {

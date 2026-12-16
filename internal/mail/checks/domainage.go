@@ -34,7 +34,7 @@ type rdapEntity struct {
 }
 
 func DomainAge(ctx context.Context, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "Domain Age", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "domain-age", Refs: []string{"RFC 9083"}, Name: "Domain Age", Status: report.SeverityInfo}
 	domain := msg.FromDomain()
 	if domain == "" {
 		return res
@@ -51,6 +51,7 @@ func DomainAge(ctx context.Context, msg *eml.Message) report.CheckResult {
 		res.Status = report.SeverityInfo
 		res.Summary = "RDAP query failed: " + err.Error()
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "lookup-failed",
 			Severity: report.SeverityInfo,
 			Title:    "Domain age unavailable",
 			Detail:   err.Error(),
@@ -82,20 +83,22 @@ func DomainAge(ctx context.Context, msg *eml.Message) report.CheckResult {
 
 	switch {
 	case days < 30:
-		res.Status = report.SeverityFail
+		res.Status = report.SeverityWarn
 		res.Summary = fmt.Sprintf("%s registered %d days ago — high phishing risk", regDomain, days)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity:    report.SeverityFail,
-			Title:       fmt.Sprintf("Domain registered %d days ago (< 30)", days),
+			ID:          "young-domain",
+			Severity:    report.SeverityWarn,
+			Title:       fmt.Sprintf("Sender domain registered %d days ago (< 30), typical of phishing", days),
 			Detail:      "Newly-registered domains are heavily abused for phishing and malware. Treat with extreme caution.",
 			Remediation: "Verify legitimacy via out-of-band channel before acting on any link or instruction in this message.",
 		})
 	case days < 90:
-		res.Status = report.SeverityWarn
+		res.Status = report.SeverityInfo
 		res.Summary = fmt.Sprintf("%s registered %d days ago — recent", regDomain, days)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn,
-			Title:    fmt.Sprintf("Domain registered %d days ago (< 90)", days),
+			ID:       "recent-domain",
+			Severity: report.SeverityInfo,
+			Title:    fmt.Sprintf("Sender domain registered recently: %d days ago (< 90)", days),
 			Detail:   "Recent registration. Common pattern for short-lived phishing infrastructure.",
 		})
 	case days < 365:

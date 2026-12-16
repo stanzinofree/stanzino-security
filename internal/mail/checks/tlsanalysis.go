@@ -73,6 +73,7 @@ func analyzeTLSVersion(res *report.CheckResult, prefix, version string) report.S
 	switch version {
 	case "1.3":
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "tls-1-3",
 			Severity: report.SeverityPass,
 			Title:    prefix + " negotiates TLS 1.3",
 			Detail:   "Modern protocol; no known practical attacks.",
@@ -80,6 +81,7 @@ func analyzeTLSVersion(res *report.CheckResult, prefix, version string) report.S
 		return report.SeverityPass
 	case "1.2":
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "tls-1-2",
 			Severity: report.SeverityInfo,
 			Title:    prefix + " negotiates TLS 1.2",
 			Detail:   "Acceptable; consider enabling TLS 1.3 if peer supports it.",
@@ -87,12 +89,13 @@ func analyzeTLSVersion(res *report.CheckResult, prefix, version string) report.S
 		return report.SeverityPass
 	default:
 		res.Findings = append(res.Findings, report.Finding{
-			Severity:    report.SeverityFail,
-			Title:       prefix + " uses TLS " + version,
+			ID:          "tls-legacy",
+			Severity:    report.SeverityWarn,
+			Title:       prefix + " uses outdated TLS " + version + ": encryption is weakened",
 			Detail:      "TLS < 1.2 is deprecated and contains known weaknesses.",
 			Remediation: "Disable TLS 1.0 / 1.1 in MTA configuration.",
 		})
-		return report.SeverityFail
+		return report.SeverityWarn
 	}
 }
 
@@ -107,20 +110,23 @@ func analyzeCertExpiry(res *report.CheckResult, prefix string, t *tlsInfo) repor
 	switch {
 	case days < 0:
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "cert-expired",
 			Severity:    report.SeverityFail,
-			Title:       prefix + " TLS certificate expired " + fmt.Sprintf("%d days ago", -days),
+			Title:       prefix + " TLS certificate expired " + fmt.Sprintf("%d days ago", -days) + ": validating senders cannot connect",
 			Remediation: "Renew immediately; TLS handshake will fail on validating clients.",
 		})
 		return report.SeverityFail
 	case days < certWarnDays:
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "cert-expiring",
 			Severity:    report.SeverityWarn,
-			Title:       fmt.Sprintf("%s TLS certificate expires in %d days", prefix, days),
+			Title:       fmt.Sprintf("%s TLS certificate expires in %d days: renewal is urgent", prefix, days),
 			Remediation: "Schedule renewal within the next week.",
 		})
 		return report.SeverityWarn
 	case days < certInfoDays:
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "cert-expiry-upcoming",
 			Severity: report.SeverityInfo,
 			Title:    fmt.Sprintf("%s TLS certificate expires in %d days", prefix, days),
 		})
@@ -132,8 +138,9 @@ func analyzeCertIdentity(res *report.CheckResult, prefix string, t *tlsInfo) rep
 	worst := report.SeverityPass
 	if !t.HostMatch {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "cert-hostname-mismatch",
 			Severity:    report.SeverityWarn,
-			Title:       prefix + " TLS hostname mismatch",
+			Title:       prefix + " TLS certificate does not match the server name: senders cannot verify it",
 			Detail:      fmt.Sprintf("Cert CN=%q SANs=%v does not match expected MX hostname.", t.SubjectCN, t.SANs),
 			Remediation: "Issue a cert covering the MX hostname (preferred) or use MTA-STS to pin valid names.",
 		})
@@ -141,8 +148,9 @@ func analyzeCertIdentity(res *report.CheckResult, prefix string, t *tlsInfo) rep
 	}
 	if !t.ChainOK {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "cert-chain-invalid",
 			Severity:    report.SeverityWarn,
-			Title:       prefix + " TLS chain not verifiable",
+			Title:       prefix + " TLS certificate chain not trusted: senders cannot verify it",
 			Detail:      t.ChainErr,
 			Remediation: "Ensure intermediates are served (full chain) and root anchors trace to a public CA.",
 		})
@@ -152,8 +160,9 @@ func analyzeCertIdentity(res *report.CheckResult, prefix string, t *tlsInfo) rep
 	}
 	if !t.HasCT {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "cert-no-sct",
 			Severity: report.SeverityInfo,
-			Title:    prefix + " no Certificate Transparency SCTs",
+			Title:    prefix + " certificate has no Certificate Transparency SCTs",
 			Detail:   "CT logs make rogue issuance detectable. Most modern CAs embed SCTs by default.",
 		})
 	}
@@ -162,7 +171,7 @@ func analyzeCertIdentity(res *report.CheckResult, prefix string, t *tlsInfo) rep
 
 func tlsSeverity(t *tlsInfo) report.Severity {
 	if t.Version != "1.2" && t.Version != "1.3" {
-		return report.SeverityFail
+		return report.SeverityWarn
 	}
 	if !t.ChainOK || !t.HostMatch {
 		return report.SeverityWarn

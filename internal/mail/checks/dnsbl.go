@@ -137,12 +137,13 @@ func dnsblQuery(ctx context.Context, qname string) rblOutcome {
 }
 
 func DNSBL(ctx context.Context, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "DNSBL / Reputation", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "dnsbl", Refs: []string{"RFC 5782"}, Name: "DNSBL / Reputation", Status: report.SeverityInfo}
 
 	ip := msg.OriginIP()
 	if ip == nil {
 		res.Summary = "no public origin IP in Received chain"
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "no-origin-ip",
 			Severity: report.SeverityInfo,
 			Title:    "DNSBL skipped",
 			Detail:   "Received headers do not expose a non-private origin IP.",
@@ -202,8 +203,9 @@ func DNSBL(ctx context.Context, msg *eml.Message) report.CheckResult {
 				ev = append(ev, "reason: "+o.Reason)
 			}
 			res.Findings = append(res.Findings, report.Finding{
+				ID:          "listed",
 				Severity:    report.SeverityFail,
-				Title:       "Listed in " + o.Zone,
+				Title:       "Sending IP is on the " + o.Zone + " blocklist",
 				Detail:      "Origin IP is on this DNSBL — receiving MTAs likely reject or quarantine.",
 				Remediation: "Remediate the source (compromise/spam) and request delisting via the blocklist provider.",
 				Evidence:    ev,
@@ -214,12 +216,14 @@ func DNSBL(ctx context.Context, msg *eml.Message) report.CheckResult {
 		case o.Err != nil:
 			errs++
 			res.Findings = append(res.Findings, report.Finding{
+				ID:       "inconclusive",
 				Severity: report.SeverityInfo,
 				Title:    "DNSBL " + o.Zone + ": query inconclusive",
 				Detail:   o.Err.Error(),
 			})
 		default:
 			res.Findings = append(res.Findings, report.Finding{
+				ID:       "not-listed",
 				Severity: report.SeverityPass,
 				Title:    "Not listed on " + o.Zone,
 			})
@@ -249,6 +253,7 @@ func DNSBL(ctx context.Context, msg *eml.Message) report.CheckResult {
 		res.Status = report.SeverityInfo
 		res.Summary = fmt.Sprintf("no DNSBL signal — %d/%d queries blocked by provider policy%s", errs, scanned, suffix)
 		res.Findings = append(res.Findings, report.Finding{
+			ID:          "queries-blocked",
 			Severity:    report.SeverityInfo,
 			Title:       "DNSBL queries blocked by provider policy",
 			Detail:      "Spamhaus and similar providers refuse queries from public/open recursive resolvers (1.1.1.1, 8.8.8.8, 9.9.9.9) to prevent abuse. The origin IP may still be clean — we just cannot confirm from here.",

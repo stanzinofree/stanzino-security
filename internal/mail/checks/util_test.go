@@ -17,8 +17,8 @@ func TestIsNullMX(t *testing.T) {
 		{nil, false},
 	}
 	for _, c := range cases {
-		if got := isNullMX(c.mxs); got != c.want {
-			t.Errorf("isNullMX(%v) = %v, want %v", c.mxs, got, c.want)
+		if got := IsNullMX(c.mxs); got != c.want {
+			t.Errorf("IsNullMX(%v) = %v, want %v", c.mxs, got, c.want)
 		}
 	}
 }

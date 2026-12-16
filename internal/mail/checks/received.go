@@ -15,13 +15,14 @@ import (
 // ReceivedChain analyses the Received header chain for timing anomalies.
 // Offline by design: hop IPs are personal data and never leave the machine.
 func ReceivedChain(_ context.Context, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "Received Chain", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "received", Refs: []string{"RFC 5321 §4.4"}, Name: "Received Chain", Status: report.SeverityInfo}
 
 	if len(msg.Received) == 0 {
 		res.Summary = "no Received headers"
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "no-received-headers",
 			Severity: report.SeverityWarn,
-			Title:    "No Received headers in message",
+			Title:    "No Received headers: the message path cannot be traced",
 			Detail:   "Direct submissions or stripped headers — cannot trace path.",
 		})
 		res.Status = report.SeverityWarn
@@ -101,8 +102,9 @@ func checkChainOrder(res *report.CheckResult, hops []hop, worst *report.Severity
 		}
 		if !prev.IsZero() && h.when.After(prev.Add(2*time.Minute)) {
 			res.Findings = append(res.Findings, report.Finding{
+				ID:          "hop-out-of-order",
 				Severity:    report.SeverityWarn,
-				Title:       fmt.Sprintf("Received hop #%d timestamp is later than the next-newer hop", i+1),
+				Title:       fmt.Sprintf("Possible forged headers: Received hop #%d timestamp is later than the next-newer hop", i+1),
 				Detail:      fmt.Sprintf("hop[%d]=%s vs hop[%d]=%s — should decrease toward the origin.", i, h.whenS, i-1, prev.Format(time.RFC3339)),
 				Remediation: "Possible clock skew between MTAs; if the gap is large, investigate for header forgery.",
 			})
@@ -134,16 +136,17 @@ func checkChainDuration(res *report.CheckResult, hops []hop, worst *report.Sever
 	})
 	if duration > 24*time.Hour {
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn,
+			ID:       "long-transit",
+			Severity: report.SeverityInfo,
 			Title:    fmt.Sprintf("Long transit time: %s between earliest and latest Received timestamp", humanDuration(duration)),
 			Detail:   "Mail typically transits in seconds. Multi-hour or multi-day delays can indicate forwarding loops, queue retries, or replayed messages.",
 		})
-		*worst = worse(*worst, report.SeverityWarn)
 	}
 	if duration < 0 {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "negative-transit",
 			Severity: report.SeverityWarn,
-			Title:    "Negative transit time across the chain",
+			Title:    "Possible forged headers: negative transit time across the chain",
 			Detail:   "The earliest Received timestamp is later than the latest. Implies header forgery or severe clock skew.",
 		})
 		*worst = worse(*worst, report.SeverityWarn)

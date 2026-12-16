@@ -35,7 +35,7 @@ var scriptTable = map[string]*unicode.RangeTable{
 // punycode-encoded labels, mixed-script labels (Latin + Cyrillic in the
 // same word), and Unicode "confusable" characters resembling ASCII.
 func IDN(ctx context.Context, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "IDN / Homograph", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "idn", Refs: []string{"RFC 5890", "Unicode TS #39"}, Name: "IDN / Homograph", Status: report.SeverityInfo}
 
 	candidates := map[string]string{}
 	if d := msg.FromDomain(); d != "" {
@@ -80,9 +80,7 @@ func IDN(ctx context.Context, msg *eml.Message) report.CheckResult {
 			res.Summary = "no homograph indicators"
 		}
 	case report.SeverityWarn:
-		res.Summary = "punycode or single non-ASCII script in domain"
-	case report.SeverityFail:
-		res.Summary = "mixed-script (homograph) domain detected"
+		res.Summary = "mixed-script (possible homograph) or invalid IDN domain detected"
 	}
 	return res
 }
@@ -99,8 +97,9 @@ func analyseDomain(res *report.CheckResult, domain, source string, worst *report
 	unicodeForm, err := idna.ToUnicode(domain)
 	if err != nil {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "invalid-idn",
 			Severity: report.SeverityWarn,
-			Title:    fmt.Sprintf("Invalid IDN form on %s domain %q", source, domain),
+			Title:    fmt.Sprintf("Malformed internationalised %s domain %q, possible spoofing attempt", source, domain),
 			Detail:   err.Error(),
 		})
 		*worst = worse(*worst, report.SeverityWarn)
@@ -126,24 +125,26 @@ func analyseDomain(res *report.CheckResult, domain, source string, worst *report
 		switch {
 		case len(scripts) > 1:
 			res.Findings = append(res.Findings, report.Finding{
-				Severity:    report.SeverityFail,
-				Title:       fmt.Sprintf("Mixed-script label %q in %s domain (scripts: %s)", label, source, strings.Join(scripts, "+")),
+				ID:          "mixed-script",
+				Severity:    report.SeverityWarn,
+				Title:       fmt.Sprintf("%s domain mixes alphabets, possible lookalike of a trusted domain: label %q (scripts: %s)", source, label, strings.Join(scripts, "+")),
 				Detail:      "Homograph attack indicator: an attacker swaps an ASCII letter (e.g. 'a') with a visually identical character from another script (e.g. Cyrillic 'а' U+0430). Visually impersonates a trusted domain.",
 				Remediation: "Treat as phishing; verify the brand via known channel before any action.",
 			})
-			*worst = worse(*worst, report.SeverityFail)
+			*worst = worse(*worst, report.SeverityWarn)
 		case len(scripts) == 1 && !contains(scripts, "Latin") && !contains(scripts, "ASCII"):
 			res.Findings = append(res.Findings, report.Finding{
-				Severity: report.SeverityWarn,
+				ID:       "non-latin-script",
+				Severity: report.SeverityInfo,
 				Title:    fmt.Sprintf("Non-ASCII single-script label %q in %s domain (%s)", label, source, scripts[0]),
 				Detail:   "Legitimate IDN, but worth flagging in a forensic context — recipients may not recognise the script.",
 			})
-			*worst = worse(*worst, report.SeverityWarn)
 		}
 	}
 
 	if hasPunycode && *worst < report.SeverityWarn {
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "punycode",
 			Severity: report.SeverityInfo,
 			Title:    fmt.Sprintf("%s domain uses Punycode (xn--) IDN", source),
 			Detail:   "Decoded form: " + unicodeForm,

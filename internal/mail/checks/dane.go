@@ -21,7 +21,7 @@ import (
 )
 
 func DANE(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "DANE / TLSA", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "dane", Refs: []string{"RFC 7672", "RFC 6698"}, Name: "DANE / TLSA", Status: report.SeverityInfo}
 	domain := msg.FromDomain()
 	if domain == "" {
 		return res
@@ -29,18 +29,20 @@ func DANE(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRe
 	res.Facts = append(res.Facts, report.Fact{Label: "Domain", Value: domain, Kind: "from"})
 
 	mxs, err := r.MX(ctx, domain)
-	if err != nil || len(mxs) == 0 || isNullMX(mxs) {
+	if err != nil || len(mxs) == 0 || IsNullMX(mxs) {
 		res.Summary = "no MX → cannot probe TLSA"
 		return res
 	}
 
 	totalRecords, matchedHosts := 0, 0
+	signedWithoutTLSA := false // an MX zone answered "no TLSA" with DNSSEC: DANE is deployable there
 	for _, mx := range mxs {
 		host := strings.TrimSuffix(mx.Host, ".")
 		qname := "_25._tcp." + host
 		records, ad, err := r.TLSA(ctx, qname)
 		if err != nil || len(records) == 0 {
-			res.Findings = append(res.Findings, report.Finding{Severity: report.SeverityInfo, Title: "No TLSA on " + qname})
+			signedWithoutTLSA = signedWithoutTLSA || (err == nil && ad)
+			res.Findings = append(res.Findings, report.Finding{ID: "no-tlsa", Severity: report.SeverityInfo, Title: "No TLSA record at " + qname})
 			continue
 		}
 		totalRecords += len(records)
@@ -50,8 +52,8 @@ func DANE(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRe
 		if !ad {
 			res.Status = worse(res.Status, report.SeverityWarn)
 			res.Findings = append(res.Findings, report.Finding{
-				Severity: report.SeverityWarn, Title: "TLSA non validato DNSSEC su " + host,
-				Detail: "Il record esiste, ma la risposta DNS non ha il flag AD; il pin non può essere considerato affidabile.",
+				ID: "tlsa-unsigned", Severity: report.SeverityWarn, Title: "TLSA record on " + host + " not DNSSEC-validated: senders will not trust the pin",
+				Detail: "The record exists, but the DNS response lacks the AD flag; the pin cannot be considered trustworthy.",
 			})
 			continue
 		}
@@ -60,7 +62,7 @@ func DANE(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRe
 		if probeErr != nil {
 			res.Status = worse(res.Status, report.SeverityInfo)
 			res.Findings = append(res.Findings, report.Finding{
-				Severity: report.SeverityInfo, Title: "TLSA presente, ma MX non raggiungibile su " + host,
+				ID: "probe-failed", Severity: report.SeverityInfo, Title: "TLSA present, but mail server " + host + " could not be reached to verify it",
 				Detail: probeErr.Error(),
 			})
 			continue
@@ -75,26 +77,31 @@ func DANE(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckRe
 		if matched {
 			matchedHosts++
 			res.Facts = append(res.Facts, report.Fact{Label: "TLSA " + host, Value: "match live", Kind: "tls", Status: report.SeverityPass})
-			res.Findings = append(res.Findings, report.Finding{Severity: report.SeverityPass, Title: "TLSA verificato sul certificato live di " + host})
+			res.Findings = append(res.Findings, report.Finding{ID: "tlsa-match", Severity: report.SeverityPass, Title: "TLSA matches the live certificate of " + host})
 		} else {
 			res.Status = worse(res.Status, report.SeverityFail)
 			res.Findings = append(res.Findings, report.Finding{
-				Severity: report.SeverityFail, Title: "TLSA non corrisponde al certificato live di " + host,
-				Remediation: "Aggiorna il record TLSA dopo la rotazione del certificato oppure pubblica il nuovo pin prima del cambio.",
+				ID: "tlsa-mismatch", Severity: report.SeverityFail, Title: "TLSA does not match the live certificate of " + host + ": DANE senders will refuse delivery",
+				Remediation: "Update the TLSA record after certificate rotation, or publish the new pin before the change.",
 			})
 		}
 	}
 
 	if totalRecords == 0 {
 		res.Summary = "no TLSA records on any MX"
+		sev, title := report.SeverityInfo, "DANE not deployed (MX zone not DNSSEC-signed, so DANE is not possible)"
+		if signedWithoutTLSA {
+			sev, title = report.SeverityLow, "DANE not deployed: senders cannot authenticate the mail server certificate via DNSSEC"
+		}
+		res.Status = worse(res.Status, sev)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityInfo, Title: "DANE / TLSA not configured",
-			Detail:      "TLSA records pin certificate hashes via DNSSEC per il server SMTP.",
-			Remediation: "Pubblica TLSA su _25._tcp.<mx-host> dopo aver abilitato DNSSEC.",
+			ID: "not-deployed", Severity: sev, Title: title,
+			Detail:      "TLSA records pin the SMTP server's certificate hashes via DNSSEC.",
+			Remediation: "Publish TLSA at _25._tcp.<mx-host> after enabling DNSSEC.",
 		})
 		return res
 	}
-	res.Summary = fmt.Sprintf("%d TLSA records, %d MX con match live", totalRecords, matchedHosts)
+	res.Summary = fmt.Sprintf("%d TLSA records, %d MX with live match", totalRecords, matchedHosts)
 	if matchedHosts > 0 && res.Status < report.SeverityFail {
 		res.Status = worse(res.Status, report.SeverityPass)
 	}
@@ -118,14 +125,14 @@ func probeSMTPTLS(ctx context.Context, host string) (tls.ConnectionState, error)
 	}
 	defer c.Close()
 	if ok, _ := c.Extension("STARTTLS"); !ok {
-		return tls.ConnectionState{}, fmt.Errorf("STARTTLS non pubblicizzato")
+		return tls.ConnectionState{}, fmt.Errorf("STARTTLS not advertised")
 	}
-	if err := c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}); err != nil { // #nosec G402 — il certificato viene confrontato manualmente con TLSA
+	if err := c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}); err != nil { // #nosec G402 — the certificate is matched against TLSA manually
 		return tls.ConnectionState{}, err
 	}
 	state, ok := c.TLSConnectionState()
 	if !ok || len(state.PeerCertificates) == 0 {
-		return tls.ConnectionState{}, fmt.Errorf("nessun certificato peer disponibile")
+		return tls.ConnectionState{}, fmt.Errorf("no peer certificate available")
 	}
 	return state, nil
 }

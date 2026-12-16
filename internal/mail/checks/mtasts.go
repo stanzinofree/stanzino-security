@@ -21,7 +21,7 @@ func nzMode(m string) string {
 }
 
 func MTASTS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.CheckResult {
-	res := report.CheckResult{Name: "MTA-STS", Status: report.SeverityInfo}
+	res := report.CheckResult{ID: "mta-sts", Refs: []string{"RFC 8461"}, Name: "MTA-STS", Status: report.SeverityInfo}
 	domain := msg.FromDomain()
 	if domain == "" {
 		return res
@@ -31,11 +31,12 @@ func MTASTS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 
 	txts, err := r.TXT(ctx, "_mta-sts."+domain)
 	if err != nil || len(txts) == 0 {
-		res.Status = report.SeverityWarn
+		res.Status = report.SeverityLow
 		res.Summary = "no _mta-sts TXT record"
 		res.Findings = append(res.Findings, report.Finding{
-			Severity:    report.SeverityWarn,
-			Title:       "MTA-STS not configured",
+			ID:          "missing",
+			Severity:    report.SeverityLow,
+			Title:       "MTA-STS not configured: senders are not required to encrypt mail to this domain",
 			Detail:      "MTA-STS enforces TLS between sending and receiving MTAs and pins MX hostnames, preventing STARTTLS downgrade attacks.",
 			Remediation: `Publish TXT _mta-sts.` + domain + ` "v=STSv1; id=20240101000000Z" and host policy at https://mta-sts.` + domain + `/.well-known/mta-sts.txt`,
 		})
@@ -59,8 +60,9 @@ func MTASTS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 	if txtTags["id"] == "" {
 		res.Status = worse(res.Status, report.SeverityWarn)
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "txt-missing-id",
 			Severity: report.SeverityWarn,
-			Title:    "MTA-STS TXT missing id=",
+			Title:    "MTA-STS TXT record lacks id=: senders may ignore the policy",
 			Detail:   "The _mta-sts TXT record must contain a non-empty id field.",
 		})
 	}
@@ -74,7 +76,7 @@ func MTASTS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 	if err != nil {
 		res.Status = worse(res.Status, report.SeverityWarn)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "MTA-STS request build failed",
+			ID: "policy-request-failed", Severity: report.SeverityWarn, Title: "MTA-STS policy could not be requested",
 			Detail: err.Error(), Evidence: []string{policyURL},
 		})
 		return res
@@ -83,7 +85,7 @@ func MTASTS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 	if err != nil {
 		res.Status = worse(res.Status, report.SeverityWarn)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "MTA-STS policy not reachable",
+			ID: "policy-unreachable", Severity: report.SeverityWarn, Title: "MTA-STS policy unreachable: senders cannot enforce encryption",
 			Detail: err.Error(), Evidence: []string{policyURL},
 			Remediation: "Publish HTTPS policy at " + policyURL,
 		})
@@ -93,8 +95,9 @@ func MTASTS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 	if resp.StatusCode != http.StatusOK {
 		res.Status = worse(res.Status, report.SeverityWarn)
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "policy-http-error",
 			Severity: report.SeverityWarn,
-			Title:    "MTA-STS policy returned HTTP " + resp.Status,
+			Title:    "MTA-STS policy returned HTTP " + resp.Status + ": senders cannot load it",
 			Detail:   "The policy endpoint must return 200 OK.",
 		})
 		return res
@@ -103,8 +106,9 @@ func MTASTS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 	if contentType != "" && !strings.HasPrefix(contentType, "text/plain") {
 		res.Status = worse(res.Status, report.SeverityWarn)
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "policy-content-type",
 			Severity: report.SeverityWarn,
-			Title:    "MTA-STS policy has unexpected Content-Type",
+			Title:    "MTA-STS policy has unexpected Content-Type: strict senders may reject it",
 			Detail:   "RFC 8461 requires a text/plain policy response.",
 		})
 	}
@@ -130,8 +134,9 @@ func MTASTS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 	if version != "STSv1" {
 		res.Status = worse(res.Status, report.SeverityWarn)
 		res.Findings = append(res.Findings, report.Finding{
+			ID:       "policy-bad-version",
 			Severity: report.SeverityWarn,
-			Title:    "MTA-STS policy has invalid version",
+			Title:    "MTA-STS policy has invalid version: senders may reject it",
 			Detail:   "A valid policy requires version: STSv1.",
 		})
 	}
@@ -144,22 +149,25 @@ func MTASTS(ctx context.Context, r *dns.Resolver, msg *eml.Message) report.Check
 	)
 	switch mode {
 	case "enforce":
-		res.Status = report.SeverityPass
+		res.Status = worse(res.Status, report.SeverityPass) // keep earlier warnings (missing id=, bad Content-Type)
+		res.Findings = append(res.Findings, report.Finding{
+			ID: "mode-enforce", Severity: report.SeverityPass, Title: "MTA-STS enforced: senders refuse unencrypted or unverified delivery",
+		})
 	case "testing":
 		res.Status = worse(res.Status, report.SeverityWarn)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "MTA-STS in testing mode",
+			ID: "mode-testing", Severity: report.SeverityWarn, Title: "MTA-STS in testing mode: encryption failures are reported, not blocked",
 			Remediation: "Switch mode to enforce once reports (via TLS-RPT) confirm no failures.",
 		})
 	case "none":
-		res.Status = worse(res.Status, report.SeverityWarn)
+		res.Status = worse(res.Status, report.SeverityLow)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "MTA-STS mode=none (inactive)",
+			ID: "mode-none", Severity: report.SeverityLow, Title: "MTA-STS mode=none: policy disabled, encryption not enforced",
 		})
 	default:
 		res.Status = worse(res.Status, report.SeverityWarn)
 		res.Findings = append(res.Findings, report.Finding{
-			Severity: report.SeverityWarn, Title: "MTA-STS policy missing mode",
+			ID: "mode-missing", Severity: report.SeverityWarn, Title: "MTA-STS policy has no mode: senders may ignore it",
 		})
 	}
 	return res
