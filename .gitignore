@@ -1,0 +1,6 @@
+/ssec
+/dist/
+/findings/
+.envrc
+.secrets
+.DS_Store
