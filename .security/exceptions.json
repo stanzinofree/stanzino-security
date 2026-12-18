@@ -5,5 +5,12 @@
     "path": "cmd/ssec/main.go",
     "reason": "readEML opens the path the user passes with --eml; reading a user-chosen file is the feature. Size capped at 25 MB.",
     "expires": "2027-03-15"
+  },
+  {
+    "tool": "gosec",
+    "rule": "G304",
+    "path": "banlog/banlog.go",
+    "reason": "ReadFiles opens the fail2ban log the user names with --log (default /var/log/fail2ban.log) and its rotations; reading that file is the feature.",
+    "expires": "2027-03-15"
   }
 ]

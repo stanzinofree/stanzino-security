@@ -1,0 +1,3 @@
+Status
+|- Number of jail:	4
+`- Jail list:	nginx-http-auth, npm-docker, recidive, sshd

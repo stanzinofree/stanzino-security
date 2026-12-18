@@ -36,3 +36,22 @@ Domains with a null MX (RFC 7505, "accepts no mail") skip the inbound checks.
 | `starttls` | domain, MX not null | RFC 3207, RFC 8996 | `cert-invalid`, `mx-unreachable`, `no-starttls`, `smtp-error`, `starttls-failed`, `starttls-ok` |
 | `tls-rpt` | domain, MX not null | RFC 8460 | `lookup-failed`, `missing`, `multiple-records`, `rua-invalid`, `rua-missing` |
 | `url-reputation` | `--eml --online` | RFC 5782 | `listed` |
+
+## f2b
+
+`ssec f2b audit` runs as root on the host. With `--dump` only the config checks run.
+
+| Finding ID | Severity | Needs | References |
+|---|---|---|---|
+| `f2b.service.no-jails` / `f2b.service.jails` | high / info | config | jail.conf(5) |
+| `f2b.ssh.no-jail` / `f2b.ssh.jail` | medium / ok | host (sshd present) | jail.conf(5) |
+| `f2b.recidive.missing` / `f2b.recidive.enabled` | low / ok | config | jail.conf(5) |
+| `f2b.jail.bantime-short` | medium / ok | config | jail.conf(5) |
+| `f2b.jail.no-increment` | low / ok | config | jail.conf(5) |
+| `f2b.jail.maxretry-high` | low / ok | config | jail.conf(5) |
+| `f2b.jail.ignoreip-broad` | medium (high for 0.0.0.0/0) / ok | config | jail.conf(5) |
+| `f2b.jail.not-running` / `f2b.jail.running` | medium / ok | host (`fail2ban-client status`) | jail.conf(5) |
+| `f2b.docker.input-chain` / `f2b.docker.forward-chain` | high / ok | host (`docker ps`) | Docker packet filtering, jail.conf(5) |
+| `f2b.ban.private-ip` / `f2b.ban.public-only` | high / ok | host (fail2ban.log) | jail.conf(5) |
+| `f2b.ban.summary` | info | host (fail2ban.log) | jail.conf(5) |
+| `f2b.audit.partial` | info | — | lists checks skipped and why |
