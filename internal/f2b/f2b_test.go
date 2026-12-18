@@ -86,7 +86,7 @@ func TestAnalyze(t *testing.T) {
 	got := map[string]finding.Finding{}
 	for _, f := range Analyze(Snapshot{
 		Config: loadDump(t), Running: []string{"sshd", "npm-docker", "recidive"},
-		DockerPorts: []int{443}, SSHD: &no, Bans: bans, BansKnown: true,
+		DockerPorts: []int{443}, SSHD: &no, Bans: bans, BansKnown: true, Now: bans[len(bans)-1].Time,
 	}) {
 		got[f.ID] = f
 	}

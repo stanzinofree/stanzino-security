@@ -27,9 +27,17 @@ type Options struct {
 	Timeout time.Duration
 }
 
-const banWindow = 7 * 24 * time.Hour
+// banWindow is what the HTML report charts; the checks judge the last 7 days.
+const banWindow = 30 * 24 * time.Hour
 
-func Run(o Options) (*finding.Report, error) {
+// Result is one audit: the findings, plus the ban events behind the charts.
+type Result struct {
+	Report *finding.Report
+	Bans   []banlog.Event // nil when the history was not readable
+	Now    time.Time
+}
+
+func Run(o Options) (*Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), o.Timeout)
 	defer cancel()
 	target := o.Target
@@ -48,6 +56,7 @@ func Run(o Options) (*finding.Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	snap.Now = time.Now()
 	rpt := finding.New("f2b", target)
 	for _, f := range Analyze(snap) {
 		rpt.Add(f)
@@ -56,7 +65,7 @@ func Run(o Options) (*finding.Report, error) {
 		rpt.Add(finding.Finding{ID: "f2b.audit.partial", Severity: finding.SevInfo,
 			Title: "Some checks were skipped", Evidence: skipped, Refs: []string{refJail}})
 	}
-	return rpt, nil
+	return &Result{Report: rpt, Bans: snap.Bans, Now: snap.Now}, nil
 }
 
 func collect(ctx context.Context) (Snapshot, []string, error) {

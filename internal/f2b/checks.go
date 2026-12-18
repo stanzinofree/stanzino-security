@@ -20,8 +20,9 @@ type Snapshot struct {
 	Running     []string       // jails the server reports as running
 	DockerPorts []int          // host ports published by Docker
 	SSHD        *bool          // an sshd binary exists on the host
-	Bans        []banlog.Event // recent ban events
+	Bans        []banlog.Event // ban events of the last 30 days (HTML charts); checks use the last 7
 	BansKnown   bool
+	Now         time.Time
 }
 
 const (
@@ -51,9 +52,21 @@ func Analyze(s Snapshot) []finding.Finding {
 		add(checkDockerHook(jails, s.DockerPorts))
 	}
 	if s.BansKnown {
-		add(checkBans(s.Bans)...)
+		add(checkBans(since(s.Bans, s.Now.Add(-checkWindow)))...)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+const checkWindow = 7 * 24 * time.Hour
+
+func since(ev []banlog.Event, from time.Time) []banlog.Event {
+	var out []banlog.Event
+	for _, e := range ev {
+		if !e.Time.Before(from) {
+			out = append(out, e)
+		}
+	}
 	return out
 }
 

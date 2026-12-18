@@ -148,6 +148,10 @@ func (o output) emit(rpt *finding.Report) int {
 	} else {
 		rpt.WriteText(os.Stdout, colorOK(), *o.verbose)
 	}
+	return exitCode(rpt)
+}
+
+func exitCode(rpt *finding.Report) int {
 	if rpt.Counts()[finding.SevHigh] > 0 {
 		return exitHigh
 	}
@@ -163,12 +167,13 @@ func colorOK() bool {
 }
 
 const f2bUsage = `Usage:
-  ssec f2b audit [--dump FILE|-] [--json] [-v]
+  ssec f2b audit [--dump FILE|-] [--json | --html] [-v]
   ssec f2b jail --preset defaults,sshd,recidive [--docker] [--firewall nftables|iptables] [--log PATH]
   ssec f2b export [--log /var/log/fail2ban.log] [--since 720h] [--full-ip]
 
 Examples:
   sudo ssec f2b audit
+  sudo ssec f2b audit --html > f2b-report.html
   ssh root@host fail2ban-client -d | ssec f2b audit --dump - --target host
   ssec f2b jail --preset defaults,sshd,recidive,nginx-http-auth --docker > ssec.local
   sudo ssec f2b export --since 2160h > bans.json
@@ -199,6 +204,7 @@ func runF2BAudit(args []string) int {
 	dump := fs.String("dump", "", "read `fail2ban-client -d` output from FILE or - (stdin) instead of this host")
 	target := fs.String("target", "", "host name for the report (default: this host)")
 	timeout := fs.Duration("timeout", 30*time.Second, "overall timeout")
+	html := fs.Bool("html", false, "write a single-page HTML report with ban charts (last 30 days) to stdout")
 	out := addOutputFlags(fs)
 	fs.Usage = func() { fmt.Fprint(fs.Output(), f2bUsage+"\nFlags:\n"); fs.PrintDefaults() }
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
@@ -213,12 +219,19 @@ func runF2BAudit(args []string) int {
 		}
 		opts.Dump = bytes.NewReader(raw)
 	}
-	rpt, err := f2b.Run(opts)
+	res, err := f2b.Run(opts)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ssec f2b:", err)
 		return exitUsage
 	}
-	return out.emit(rpt)
+	if *html {
+		if err := f2b.WriteHTML(os.Stdout, res); err != nil {
+			fmt.Fprintln(os.Stderr, "ssec f2b:", err)
+			return exitUsage
+		}
+		return exitCode(res.Report)
+	}
+	return out.emit(res.Report)
 }
 
 func runF2BJail(args []string) int {
