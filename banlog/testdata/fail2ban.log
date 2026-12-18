@@ -1,0 +1,68 @@
+2026-12-18 07:48:59,774 fail2ban.server         [3258]: INFO    --------------------------------------------------
+2026-12-18 07:48:59,774 fail2ban.server         [3258]: INFO    Starting Fail2ban v1.0.2
+2026-12-18 07:48:59,774 fail2ban.server         [3258]: INFO    Daemon started
+2026-12-18 07:48:59,775 fail2ban.observer       [3258]: INFO    Observer start...
+2026-12-18 07:48:59,799 fail2ban.database       [3258]: INFO    Connected to fail2ban persistent database '/var/lib/fail2ban/fail2ban.sqlite3'
+2026-12-18 07:48:59,800 fail2ban.database       [3258]: WARNING New database created. Version '4'
+2026-12-18 07:48:59,801 fail2ban.jail           [3258]: INFO    Creating new jail 'sshd'
+2026-12-18 07:48:59,803 fail2ban.jail           [3258]: INFO    Jail 'sshd' uses pyinotify {}
+2026-12-18 07:48:59,803 fail2ban.jail           [3258]: INFO    Initiated 'pyinotify' backend
+2026-12-18 07:48:59,803 fail2ban.filter         [3258]: INFO      maxLines: 1
+2026-12-18 07:48:59,807 fail2ban.filter         [3258]: INFO      maxRetry: 3
+2026-12-18 07:48:59,807 fail2ban.filter         [3258]: INFO      findtime: 600
+2026-12-18 07:48:59,807 fail2ban.actions        [3258]: INFO      banTime: 600
+2026-12-18 07:48:59,807 fail2ban.jail           [3258]: INFO    Set banTime.increment = True
+2026-12-18 07:48:59,807 fail2ban.jail           [3258]: INFO    Set banTime.multipliers = 1 5 30
+2026-12-18 07:48:59,807 fail2ban.filter         [3258]: INFO      encoding: UTF-8
+2026-12-18 07:48:59,807 fail2ban.filter         [3258]: INFO    Added logfile: '/var/log/auth.log' (pos = 0, hash = )
+2026-12-18 07:48:59,807 fail2ban.jail           [3258]: INFO    Creating new jail 'nginx-http-auth'
+2026-12-18 07:48:59,807 fail2ban.jail           [3258]: INFO    Jail 'nginx-http-auth' uses pyinotify {}
+2026-12-18 07:48:59,808 fail2ban.jail           [3258]: INFO    Initiated 'pyinotify' backend
+2026-12-18 07:48:59,808 fail2ban.filter         [3258]: INFO      maxRetry: 5
+2026-12-18 07:48:59,808 fail2ban.filter         [3258]: INFO      findtime: 600
+2026-12-18 07:48:59,808 fail2ban.actions        [3258]: INFO      banTime: 600
+2026-12-18 07:48:59,808 fail2ban.jail           [3258]: INFO    Set banTime.increment = True
+2026-12-18 07:48:59,808 fail2ban.jail           [3258]: INFO    Set banTime.multipliers = 1 5 30
+2026-12-18 07:48:59,808 fail2ban.filter         [3258]: INFO      encoding: UTF-8
+2026-12-18 07:48:59,808 fail2ban.filter         [3258]: INFO    Added logfile: '/var/log/nginx/error.log' (pos = 0, hash = )
+2026-12-18 07:48:59,808 fail2ban.jail           [3258]: INFO    Creating new jail 'recidive'
+2026-12-18 07:48:59,808 fail2ban.jail           [3258]: INFO    Jail 'recidive' uses pyinotify {}
+2026-12-18 07:48:59,808 fail2ban.jail           [3258]: INFO    Initiated 'pyinotify' backend
+2026-12-18 07:48:59,809 fail2ban.filter         [3258]: INFO      maxRetry: 5
+2026-12-18 07:48:59,809 fail2ban.filter         [3258]: INFO      findtime: 86400
+2026-12-18 07:48:59,809 fail2ban.actions        [3258]: INFO      banTime: 604800
+2026-12-18 07:48:59,809 fail2ban.jail           [3258]: INFO    Set banTime.increment = True
+2026-12-18 07:48:59,809 fail2ban.jail           [3258]: INFO    Set banTime.multipliers = 1 5 30
+2026-12-18 07:48:59,809 fail2ban.filter         [3258]: INFO      encoding: UTF-8
+2026-12-18 07:48:59,809 fail2ban.filter         [3258]: INFO    Added logfile: '/var/log/fail2ban.log' (pos = 0, hash = 13ad8d1375dc4280731c1c5e6faa078ee99ff52e)
+2026-12-18 07:48:59,810 fail2ban.jail           [3258]: INFO    Creating new jail 'npm-docker'
+2026-12-18 07:48:59,810 fail2ban.jail           [3258]: INFO    Jail 'npm-docker' uses pyinotify {}
+2026-12-18 07:48:59,810 fail2ban.jail           [3258]: INFO    Initiated 'pyinotify' backend
+2026-12-18 07:48:59,810 fail2ban.filter         [3258]: INFO      maxRetry: 5
+2026-12-18 07:48:59,810 fail2ban.filter         [3258]: INFO      findtime: 600
+2026-12-18 07:48:59,810 fail2ban.actions        [3258]: INFO      banTime: 600
+2026-12-18 07:48:59,810 fail2ban.jail           [3258]: INFO    Set banTime.increment = True
+2026-12-18 07:48:59,810 fail2ban.jail           [3258]: INFO    Set banTime.multipliers = 1 5 30
+2026-12-18 07:48:59,810 fail2ban.filter         [3258]: INFO      encoding: UTF-8
+2026-12-18 07:48:59,810 fail2ban.filter         [3258]: INFO    Added logfile: '/var/log/nginx/error.log' (pos = 0, hash = )
+2026-12-18 07:48:59,811 fail2ban.jail           [3258]: INFO    Jail 'sshd' started
+2026-12-18 07:48:59,812 fail2ban.jail           [3258]: INFO    Jail 'nginx-http-auth' started
+2026-12-18 07:48:59,815 fail2ban.jail           [3258]: INFO    Jail 'recidive' started
+2026-12-18 07:48:59,816 fail2ban.jail           [3258]: INFO    Jail 'npm-docker' started
+2026-12-18 07:49:02,909 fail2ban.filter         [3258]: INFO    [sshd] Found 192.0.2.10 - 2026-12-18 07:49:02
+2026-12-18 07:49:03,040 fail2ban.filter         [3258]: INFO    [sshd] Found 192.0.2.10 - 2026-12-18 07:49:03
+2026-12-18 07:49:03,253 fail2ban.filter         [3258]: INFO    [sshd] Found 192.0.2.10 - 2026-12-18 07:49:03
+2026-12-18 07:49:03,460 fail2ban.filter         [3258]: INFO    [sshd] Found 192.0.2.10 - 2026-12-18 07:49:03
+2026-12-18 07:49:03,667 fail2ban.filter         [3258]: INFO    [sshd] Found 192.0.2.77 - 2026-12-18 07:49:03
+2026-12-18 07:49:03,839 fail2ban.actions        [3258]: NOTICE  [sshd] Ban 192.0.2.10
+2026-12-18 07:49:03,845 fail2ban.filter         [3258]: INFO    [recidive] Found 192.0.2.10 - 2026-12-18 07:49:03
+2026-12-18 07:49:03,871 fail2ban.filter         [3258]: INFO    [sshd] Found 192.0.2.77 - 2026-12-18 07:49:03
+2026-12-18 07:49:04,075 fail2ban.filter         [3258]: INFO    [sshd] Found 192.0.2.77 - 2026-12-18 07:49:04
+2026-12-18 07:49:04,278 fail2ban.filter         [3258]: INFO    [sshd] Found 172.17.0.1 - 2026-12-18 07:49:04
+2026-12-18 07:49:04,451 fail2ban.actions        [3258]: NOTICE  [sshd] Ban 192.0.2.77
+2026-12-18 07:49:04,455 fail2ban.filter         [3258]: INFO    [recidive] Found 192.0.2.77 - 2026-12-18 07:49:04
+2026-12-18 07:49:04,489 fail2ban.filter         [3258]: INFO    [sshd] Found 172.17.0.1 - 2026-12-18 07:49:04
+2026-12-18 07:49:04,695 fail2ban.filter         [3258]: INFO    [sshd] Found 172.17.0.1 - 2026-12-18 07:49:04
+2026-12-18 07:49:05,059 fail2ban.actions        [3258]: NOTICE  [sshd] Ban 172.17.0.1
+2026-12-18 07:49:05,064 fail2ban.filter         [3258]: INFO    [recidive] Found 172.17.0.1 - 2026-12-18 07:49:05
+2026-12-18 07:49:09,008 fail2ban.actions        [3258]: NOTICE  [sshd] Unban 192.0.2.77

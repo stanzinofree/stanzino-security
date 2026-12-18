@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- `ssec f2b audit`: reads the effective fail2ban config (`fail2ban-client -d`),
+  running jails, Docker-published ports and the last 7 days of bans. Flags ban
+  rules on INPUT for ports Docker publishes (bans never reach containers), bans
+  of internal addresses (the proxy hides the client IP), wide public `ignoreip`
+  ranges, short or non-increasing ban times, jails configured but not running.
+  `--dump -` audits another host's config piped over SSH.
+- `ssec f2b jail --preset …`: writes a jail.d file from fail2ban's stock filters;
+  `--docker` bans in the forward path (nftables `chain_hook=forward`, iptables
+  jail-level `chain = DOCKER-USER`). Output checked with `fail2ban-client -t`.
+- `ssec f2b export`: ban history from fail2ban.log and its rotations as JSON
+  (`banlog` package, schema 1); addresses masked to /24 and /48 unless `--full-ip`.
 - `ssec mail <domain>`: email DNS posture (SPF, DMARC, BIMI, MTA-STS, TLS-RPT,
   MX STARTTLS, DNSSEC, CAA, DANE, MX posture, DNS coherence), ported from MailChecker.
 - `ssec mail --eml <file|->`: message checks (Authentication-Results, DKIM, ARC,

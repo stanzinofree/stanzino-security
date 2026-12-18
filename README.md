@@ -14,7 +14,9 @@ Nothing leaves your machine: no SaaS, no telemetry.
 | `ssec mail --eml <file>` | + DKIM, ARC, Authentication-Results, headers, Received chain, IDN | available |
 | `ssec web <url>` | TLS, security headers, CSP, cookies, security.txt | planned |
 | `ssec host` | identity, persistence, binary drift, outbound, logs, SSH | planned (from kscr) |
-| `ssec f2b` | fail2ban jail audit, coverage gaps, ban stats | planned (from f2b-audit) |
+| `ssec f2b audit` | fail2ban: bans that miss Docker containers, proxy IP bans, weak jails, jails down | available |
+| `ssec f2b jail` | writes jail.d config for sshd, recidive, nginx, postfix, dovecot (Docker-aware) | available |
+| `ssec f2b export` | ban history as JSON, IPs masked by default | available |
 
 ## Open core
 
@@ -55,6 +57,11 @@ go build -o ssec ./cmd/ssec
 ./ssec mail -v example.com                   # details, fixes, raw records
 ./ssec mail --eml message.eml --json > r.json
 ./ssec mail --online example.com             # + CT logs, RDAP (third-party services)
+
+sudo ./ssec f2b audit                         # fail2ban on this host
+ssh root@host fail2ban-client -d | ./ssec f2b audit --dump - --target host
+./ssec f2b jail --preset defaults,sshd,recidive,nginx-http-auth --docker > ssec.local
+sudo ./ssec f2b export --since 2160h > bans.json
 ```
 
 Without `--online` the only network traffic is DNS (system/public resolvers,
