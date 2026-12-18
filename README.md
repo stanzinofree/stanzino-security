@@ -59,6 +59,7 @@ go build -o ssec ./cmd/ssec
 ./ssec mail --online example.com             # + CT logs, RDAP (third-party services)
 
 sudo ./ssec f2b audit                         # fail2ban on this host
+sudo ./ssec f2b audit --html > f2b.html       # one-page report with ban charts
 ssh root@host fail2ban-client -d | ./ssec f2b audit --dump - --target host
 ./ssec f2b jail --preset defaults,sshd,recidive,nginx-http-auth --docker > ssec.local
 sudo ./ssec f2b export --since 2160h > bans.json
@@ -74,3 +75,5 @@ All checks and their sources: `docs/checks.md`.
 ```sh
 go vet ./... && go test ./...
 ```
+
+![ssec f2b audit --html (synthetic data)](docs/f2b-report.png)

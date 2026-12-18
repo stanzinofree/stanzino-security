@@ -1,0 +1,53 @@
+:root{--canvas:#FFFFFF;--surface:#F6F7F9;--ink:#0F1419;--muted:#4B5563;--border:#D9DEE4;--accent:#A3166F;
+--sev-high:#B42318;--sev-medium:#8A5A00;--sev-low:#0B6E8F;--sev-info:#4B5563;--sev-ok:#1E7A3E;
+--s1:#257de0;--s2:#00b894;--s3:#6a4ce2;--s4:#f47230;--s-other:#9AA3AE;
+--h1:#cce3fd;--h2:#9dc8f7;--h3:#6aabf1;--h4:#338ced;--h5:#2370cd;--h6:#1757ac;--h7:#0e3d7e;
+--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.5 var(--sans)}
+main{max-width:1040px;margin:0 auto;padding:32px 24px 64px}
+h1,h2,h3{font-weight:600;line-height:1.2;margin:0}
+h1{font-size:32px}h2{font-size:24px;margin:48px 0 16px}h3{font-size:20px;margin:32px 0 8px}
+.mono,code,.id{font-family:var(--mono)}
+.brand{font-family:var(--mono);color:var(--accent);font-size:14px;margin:0 0 8px}
+.meta{color:var(--muted);margin:8px 0 24px}
+.counts{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0;list-style:none}
+.counts li{border:1px solid var(--border);padding:8px 16px;min-width:120px}
+.counts b{display:block;font-size:24px;color:var(--ink)}
+.badge{display:inline-block;border:1px solid currentColor;padding:0 6px;font:600 12px/20px var(--mono);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.sev-high{color:var(--sev-high)}.sev-medium{color:var(--sev-medium)}.sev-low{color:var(--sev-low)}.sev-info{color:var(--sev-info)}.sev-ok{color:var(--sev-ok)}
+.finding{border-top:1px solid var(--border);padding:16px 0;break-inside:avoid}
+.finding .head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.finding .title{font-weight:600;flex:1 1 320px}
+.id{color:var(--muted);font-size:14px;white-space:nowrap}
+.finding p{margin:8px 0}
+.label{color:var(--muted);font-size:14px}
+pre{background:var(--surface);font:14px/1.5 var(--mono);padding:12px;overflow-x:auto;margin:8px 0;white-space:pre}
+ul.refs{margin:4px 0;padding-left:20px;color:var(--muted);font-size:14px}
+a{color:var(--accent)}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chart{margin:8px 0 4px;overflow-x:auto}
+.chart svg{display:block;max-width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:16px;list-style:none;padding:0;margin:8px 0;font-size:14px}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+.axis text,.tick{fill:var(--muted);font:12px var(--mono)}
+.grid{stroke:var(--border);stroke-width:1}
+.base{stroke:var(--muted);stroke-width:1}
+.seg{stroke:var(--canvas);stroke-width:2}
+.s1{fill:var(--s1);background:var(--s1)}.s2{fill:var(--s2);background:var(--s2)}.s3{fill:var(--s3);background:var(--s3)}.s4{fill:var(--s4);background:var(--s4)}.s-other{fill:var(--s-other);background:var(--s-other)}
+.h0{fill:var(--surface);background:var(--surface)}.h1{fill:var(--h1);background:var(--h1)}.h2{fill:var(--h2);background:var(--h2)}.h3{fill:var(--h3);background:var(--h3)}.h4{fill:var(--h4);background:var(--h4)}.h5{fill:var(--h5);background:var(--h5)}.h6{fill:var(--h6);background:var(--h6)}.h7{fill:var(--h7);background:var(--h7)}
+.net{fill:var(--ink);font:13px var(--mono)}.count{fill:var(--ink);font:600 13px var(--mono)}
+.bar{fill:var(--s1)}
+details{margin:4px 0 24px;font-size:14px}
+summary{cursor:pointer;color:var(--muted)}
+table{border-collapse:collapse;margin-top:8px;font-size:13px}
+th,td{border-bottom:1px solid var(--border);padding:4px 10px;text-align:right;font-family:var(--mono)}
+th:first-child,td:first-child{text-align:left}
+th{position:sticky;top:0;background:var(--canvas);font-weight:600}
+.table-wrap{overflow-x:auto;max-height:420px}
+.scale{display:flex;align-items:center;gap:2px;font-size:13px;color:var(--muted)}
+.scale i{width:20px;height:12px;display:inline-block}
+.passed{list-style:none;padding:0}.passed li{padding:4px 0;border-top:1px solid var(--border)}
+footer{margin-top:48px;color:var(--muted);font-size:14px}
+@media print{main{max-width:none;padding:0}h2.findings{break-before:page}details{display:none}a::after{content:" (" attr(href) ")"}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}

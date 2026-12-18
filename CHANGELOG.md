@@ -9,6 +9,10 @@
   of internal addresses (the proxy hides the client IP), wide public `ignoreip`
   ranges, short or non-increasing ban times, jails configured but not running.
   `--dump -` audits another host's config piped over SSH.
+- `ssec f2b audit --html`: one self-contained page (no script, CSP
+  `default-src 'none'`, CSS allowed by hash) with bans per day by jail, a
+  weekday × hour heatmap and the most banned networks over the last 30 days,
+  each with a data table, plus the findings. Networks always masked.
 - `ssec f2b jail --preset …`: writes a jail.d file from fail2ban's stock filters;
   `--docker` bans in the forward path (nftables `chain_hook=forward`, iptables
   jail-level `chain = DOCKER-USER`). Output checked with `fail2ban-client -t`.
