@@ -167,7 +167,7 @@ func colorOK() bool {
 }
 
 const f2bUsage = `Usage:
-  ssec f2b audit [--dump FILE|-] [--json | --html] [-v]
+  ssec f2b audit [--dump FILE|- --target NAME] [--log PATH] [--json | --html] [-v]
   ssec f2b jail --preset defaults,sshd,recidive [--docker] [--firewall nftables|iptables] [--log PATH]
   ssec f2b export [--log /var/log/fail2ban.log] [--since 720h] [--full-ip]
 
@@ -204,13 +204,14 @@ func runF2BAudit(args []string) int {
 	dump := fs.String("dump", "", "read `fail2ban-client -d` output from FILE or - (stdin) instead of this host")
 	target := fs.String("target", "", "host name for the report (default: this host)")
 	timeout := fs.Duration("timeout", 30*time.Second, "overall timeout")
+	logPath := fs.String("log", "", "fail2ban log for ban history (default: the config's logtarget; with --dump, the host log mounted here)")
 	html := fs.Bool("html", false, "write a single-page HTML report with ban charts (last 30 days) to stdout")
 	out := addOutputFlags(fs)
 	fs.Usage = func() { fmt.Fprint(fs.Output(), f2bUsage+"\nFlags:\n"); fs.PrintDefaults() }
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
 		return exitUsage
 	}
-	opts := f2b.Options{Target: *target, Timeout: *timeout}
+	opts := f2b.Options{Target: *target, Timeout: *timeout, LogPath: *logPath}
 	if *dump != "" {
 		raw, err := readLimited(*dump, 16<<20)
 		if err != nil {

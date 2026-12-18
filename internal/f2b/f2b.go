@@ -25,6 +25,10 @@ type Options struct {
 	Dump    io.Reader
 	Target  string
 	Timeout time.Duration
+	// LogPath overrides the config's logtarget for ban history, e.g. the
+	// host log mounted into a container. With Dump, history is read only
+	// when LogPath is set.
+	LogPath string
 }
 
 // banWindow is what the HTML report charts; the checks judge the last 7 days.
@@ -41,6 +45,9 @@ func Run(o Options) (*Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), o.Timeout)
 	defer cancel()
 	target := o.Target
+	if target == "" && o.Dump != nil {
+		return nil, errors.New("--target is required with --dump: this host is not the audited one")
+	}
 	if target == "" {
 		target, _ = os.Hostname()
 	}
@@ -49,9 +56,16 @@ func Run(o Options) (*Result, error) {
 	var err error
 	if o.Dump != nil {
 		snap.Config, err = ParseDump(o.Dump)
-		skipped = append(skipped, "host state (running jails, Docker ports, ban history): config read from --dump")
+		skipped = append(skipped, "running jails, Docker-published ports, sshd presence: config read from --dump, host not inspected")
+		if err == nil {
+			if o.LogPath != "" {
+				skipped = append(skipped, readBans(&snap, o.LogPath)...)
+			} else {
+				skipped = append(skipped, "ban history: pass --log with the host's fail2ban.log")
+			}
+		}
 	} else {
-		snap, skipped, err = collect(ctx)
+		snap, skipped, err = collect(ctx, o.LogPath)
 	}
 	if err != nil {
 		return nil, err
@@ -68,7 +82,7 @@ func Run(o Options) (*Result, error) {
 	return &Result{Report: rpt, Bans: snap.Bans, Now: snap.Now}, nil
 }
 
-func collect(ctx context.Context) (Snapshot, []string, error) {
+func collect(ctx context.Context, logOverride string) (Snapshot, []string, error) {
 	var s Snapshot
 	var skipped []string
 	dump, err := output(exec.CommandContext(ctx, "fail2ban-client", "-d"))
@@ -85,22 +99,39 @@ func collect(ctx context.Context) (Snapshot, []string, error) {
 	}
 	if ports, err := dockerPorts(ctx); err == nil {
 		s.DockerPorts = ports
+	} else {
+		skipped = append(skipped, "Docker-published ports: docker ps unavailable ("+firstLine(err.Error())+"); if containers publish ports, bans may not reach them")
 	}
 	_, err = os.Stat("/usr/sbin/sshd")
 	hasSSHD := err == nil
 	s.SSHD = &hasSSHD
 
 	logPath := s.Config.Global["logtarget"]
+	if logOverride != "" {
+		logPath = logOverride
+	}
 	if !strings.HasPrefix(logPath, "/") {
 		skipped = append(skipped, "ban history: logtarget is "+logPath+", not a file")
 		return s, skipped, nil
 	}
-	if s.Bans, err = banlog.ReadFiles(logPath, time.Now().Add(-banWindow), time.Local); err != nil {
-		skipped = append(skipped, "ban history: "+err.Error())
-	} else {
-		s.BansKnown = true
+	return s, append(skipped, readBans(&s, logPath)...), nil
+}
+
+// readBans loads ban history into s; it returns why it could not, if so.
+func readBans(s *Snapshot, path string) []string {
+	bans, err := banlog.ReadFiles(path, time.Now().Add(-banWindow), time.Local)
+	if err != nil {
+		return []string{"ban history: " + err.Error()}
 	}
-	return s, skipped, nil
+	s.Bans, s.BansKnown = bans, true
+	return nil
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
 }
 
 // output runs a fixed command (callers pass literals only) and returns

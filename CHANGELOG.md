@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- Container image `ghcr.io/stanzinofree/ssec` (distroless, amd64/arm64), published
+  by the release workflow on `v*` tags after a Trivy scan, with build provenance.
+- `ssec f2b audit --log PATH`: ban history from a given log, e.g. the host log
+  mounted into the container. `--dump` now requires `--target`, and checks skipped
+  for lack of Docker are listed in `f2b.audit.partial`.
 - `ssec f2b audit`: reads the effective fail2ban config (`fail2ban-client -d`),
   running jails, Docker-published ports and the last 7 days of bans. Flags ban
   rules on INPUT for ports Docker publishes (bans never reach containers), bans

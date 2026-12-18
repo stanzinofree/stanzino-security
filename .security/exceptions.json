@@ -12,5 +12,12 @@
     "path": "banlog/banlog.go",
     "reason": "ReadFiles opens the fail2ban log the user names with --log (default /var/log/fail2ban.log) and its rotations; reading that file is the feature.",
     "expires": "2027-03-15"
+  },
+  {
+    "tool": "trivy",
+    "rule": "DS-0026",
+    "path": "Dockerfile",
+    "reason": "The image runs one ssec command and exits; there is no long-running service for a HEALTHCHECK to probe.",
+    "expires": "2027-03-15"
   }
 ]

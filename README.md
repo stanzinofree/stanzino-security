@@ -51,6 +51,26 @@ across releases; changing the shape bumps `schema`.
 
 ## Usage
 
+### Docker (no install)
+
+```sh
+docker run --rm ghcr.io/stanzinofree/ssec mail example.com
+
+# fail2ban: the host passes its config on stdin and mounts its log read-only
+sudo fail2ban-client -d | docker run --rm -i --read-only --cap-drop ALL \
+  -v /var/log:/host/log:ro -v /etc/localtime:/etc/localtime:ro \
+  ghcr.io/stanzinofree/ssec f2b audit --dump - --target "$(hostname)" \
+  --log /host/log/fail2ban.log --html > f2b.html
+```
+
+The image is the static `ssec` binary on distroless (no shell, uid 65532),
+built for amd64 and arm64. Pin the digest from the release notes and check it:
+`gh attestation verify oci://ghcr.io/stanzinofree/ssec@sha256:… --repo stanzinofree/stanzino-security`.
+In the container `f2b audit` cannot see Docker-published ports or running
+jails: run the binary on the host for those checks.
+
+### Binary
+
 ```sh
 go build -o ssec ./cmd/ssec
 ./ssec mail example.com                      # summary, exit 1 if any high finding
