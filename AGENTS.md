@@ -8,8 +8,8 @@ external contributor needs.
 
 ```bash
 go vet ./... && go test ./...
-go build -o ssec ./cmd/ssec
-./ssec mail example.com
+go build -o . ./cmd/...
+./ssec-mail example.com
 ```
 
 Tests never touch the network: use fake resolvers, `httptest`, synthetic fixtures.
@@ -18,7 +18,7 @@ Tests never touch the network: use fake resolvers, `httptest`, synthetic fixture
 
 | Adding… | Put it in | Wiring |
 |---|---|---|
-| a module | `internal/<module>/`, entry `Run(...) (*finding.Report, error)` | subcommand in `cmd/ssec/main.go` |
+| a tool | `internal/<module>/`, entry `Run(...) (*finding.Report, error)` | own binary `cmd/ssec-<module>/main.go` (shared flags in `internal/cli`), Dockerfile target, `binaries` and image matrix in `release.yml` |
 | a mail check | `internal/mail/checks/` | listed in `plan()` in `internal/mail/mail.go` |
 | report fields | `finding/finding.go` | breaking: bump `SchemaVersion` |
 

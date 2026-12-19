@@ -150,3 +150,34 @@ func TestPortsAndRanges(t *testing.T) {
 		t.Error("broadPublic")
 	}
 }
+
+// The container path: config piped in, host log mounted, no host commands.
+func TestRunFromDump(t *testing.T) {
+	dump := func() *os.File {
+		f, err := os.Open("testdata/dump.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.Close() })
+		return f
+	}
+	if _, err := Run(Options{Dump: dump(), Timeout: time.Second}); err == nil {
+		t.Error("--dump without --target must fail")
+	}
+	res, err := Run(Options{Dump: dump(), Target: "host.example.com", LogPath: "../../banlog/testdata/fail2ban.log", Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Report.Target != "host.example.com" || len(res.Bans) != 0 && res.Bans[0].Jail != "sshd" {
+		t.Errorf("target %q bans %v", res.Report.Target, res.Bans)
+	}
+	var partial string
+	for _, f := range res.Report.Findings {
+		if f.ID == "f2b.audit.partial" {
+			partial = strings.Join(f.Evidence, "|")
+		}
+	}
+	if !strings.Contains(partial, "Docker-published ports") || strings.Contains(partial, "ban history") {
+		t.Errorf("partial = %q", partial)
+	}
+}

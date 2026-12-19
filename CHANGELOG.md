@@ -3,24 +3,31 @@
 ## Unreleased
 
 ### Added
-- `ssec f2b audit`: reads the effective fail2ban config (`fail2ban-client -d`),
+- One binary per tool: `ssec-mail` and `ssec-f2b` (was one `ssec` binary with
+  subcommands). Release assets and images are per tool.
+- Container images `ghcr.io/stanzinofree/ssec-mail` and `ssec-f2b` (distroless, amd64/arm64), published
+  by the release workflow on `v*` tags after a Trivy scan, with build provenance.
+- `ssec-f2b audit --log PATH`: ban history from a given log, e.g. the host log
+  mounted into the container. `--dump` now requires `--target`, and checks skipped
+  for lack of Docker are listed in `f2b.audit.partial`.
+- `ssec-f2b audit`: reads the effective fail2ban config (`fail2ban-client -d`),
   running jails, Docker-published ports and the last 7 days of bans. Flags ban
   rules on INPUT for ports Docker publishes (bans never reach containers), bans
   of internal addresses (the proxy hides the client IP), wide public `ignoreip`
   ranges, short or non-increasing ban times, jails configured but not running.
   `--dump -` audits another host's config piped over SSH.
-- `ssec f2b audit --html`: one self-contained page (no script, CSP
+- `ssec-f2b audit --html`: one self-contained page (no script, CSP
   `default-src 'none'`, CSS allowed by hash) with bans per day by jail, a
   weekday × hour heatmap and the most banned networks over the last 30 days,
   each with a data table, plus the findings. Networks always masked.
-- `ssec f2b jail --preset …`: writes a jail.d file from fail2ban's stock filters;
+- `ssec-f2b jail --preset …`: writes a jail.d file from fail2ban's stock filters;
   `--docker` bans in the forward path (nftables `chain_hook=forward`, iptables
   jail-level `chain = DOCKER-USER`). Output checked with `fail2ban-client -t`.
-- `ssec f2b export`: ban history from fail2ban.log and its rotations as JSON
+- `ssec-f2b export`: ban history from fail2ban.log and its rotations as JSON
   (`banlog` package, schema 1); addresses masked to /24 and /48 unless `--full-ip`.
-- `ssec mail <domain>`: email DNS posture (SPF, DMARC, BIMI, MTA-STS, TLS-RPT,
+- `ssec-mail <domain>`: email DNS posture (SPF, DMARC, BIMI, MTA-STS, TLS-RPT,
   MX STARTTLS, DNSSEC, CAA, DANE, MX posture, DNS coherence), ported from MailChecker.
-- `ssec mail --eml <file|->`: message checks (Authentication-Results, DKIM, ARC,
+- `ssec-mail --eml <file|->`: message checks (Authentication-Results, DKIM, ARC,
   reverse DNS, header forensics, DKIM body hash, IDN, Received chain).
 - `--online`: opt-in third-party lookups (CT logs, RDAP, DNSBL, URL blocklists).
 - `finding` package: shared JSON report contract, text renderer.

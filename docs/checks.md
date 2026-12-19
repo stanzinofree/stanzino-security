@@ -39,7 +39,7 @@ Domains with a null MX (RFC 7505, "accepts no mail") skip the inbound checks.
 
 ## f2b
 
-`ssec f2b audit` runs as root on the host. With `--dump` only the config checks run.
+`ssec-f2b audit` runs as root on the host. With `--dump` only the config checks run.
 
 | Finding ID | Severity | Needs | References |
 |---|---|---|---|
