@@ -11,14 +11,14 @@ Only the latest release receives fixes.
 
 ## Scope
 
-In scope: the `ssec` binary and this repository's code — parsing of untrusted
+In scope: the `ssec-*` binaries, their container images and this repository's code — parsing of untrusted
 input (DNS answers, HTTP responses, email messages), command execution,
 output escaping, data leaving the machine unexpectedly.
 
-Out of scope: findings about third-party services `ssec` can query with
+Out of scope: findings about third-party services the tools can query with
 `--online`, and results of scanning targets you do not own.
 
-## What ssec sends over the network
+## What the tools send over the network
 
 - Without `--online`: DNS queries (system resolver, public resolvers, DoH
   fallback) and SMTP connections to the target domain's MX hosts.

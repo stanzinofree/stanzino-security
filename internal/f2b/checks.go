@@ -87,7 +87,7 @@ func checkService(jails []*Jail) finding.Finding {
 	if len(jails) == 0 {
 		return finding.Finding{ID: "f2b.service.no-jails", Severity: finding.SevHigh,
 			Title:       "No fail2ban jail is enabled: nothing is being banned",
-			Remediation: "Enable at least the sshd jail: `ssec f2b jail --preset sshd`.",
+			Remediation: "Enable at least the sshd jail: `ssec-f2b jail --preset sshd`.",
 			Refs:        []string{refJail}}
 	}
 	var names []string
@@ -110,7 +110,7 @@ func checkSSH(jails []*Jail, sshd bool) finding.Finding {
 	}
 	return finding.Finding{ID: "f2b.ssh.no-jail", Severity: finding.SevMedium,
 		Title:       "sshd is installed but no jail protects it: password guessing is not slowed down",
-		Remediation: "Enable the sshd jail: `ssec f2b jail --preset sshd`.",
+		Remediation: "Enable the sshd jail: `ssec-f2b jail --preset sshd`.",
 		Refs:        []string{refJail}}
 }
 
@@ -122,7 +122,7 @@ func checkRecidive(jails []*Jail) finding.Finding {
 	}
 	return finding.Finding{ID: "f2b.recidive.missing", Severity: finding.SevLow,
 		Title:       "No recidive jail: an address banned again and again always comes back after the short ban",
-		Remediation: "Enable the recidive jail: `ssec f2b jail --preset recidive`.",
+		Remediation: "Enable the recidive jail: `ssec-f2b jail --preset recidive`.",
 		Refs:        []string{refJail}}
 }
 

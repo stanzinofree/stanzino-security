@@ -8,19 +8,22 @@ permissions: {}
 
 jobs:
   release:
-    uses: stanzinofree/stanzino-ci/.github/workflows/release-go.yml@8396b68550d1516d6f5d76f1f04830f5463b9867 # main 2026-12-16
+    uses: stanzinofree/stanzino-ci/.github/workflows/release-go.yml@f2d89b92250290a046c16bc4b3f17e1e0d2ce3af # feat/release-multi-binary, bump to main after stanzino-ci#6
     with:
-      name: ssec
-      package: ./cmd/ssec
+      binaries: ssec-mail=./cmd/ssec-mail ssec-f2b=./cmd/ssec-f2b
       toolbox: ghcr.io/stanzinofree/stanzino-toolbox@sha256:f59dcbaa6fb1a1e38e5e4f28c3a40b883d9a450ee5418f6bfcc88cc6c606af42
     permissions:
       contents: write
       id-token: write
       attestations: write
 
-  # Container image: ghcr.io/stanzinofree/ssec:<tag>, multi-arch, scanned
-  # before push, provenance attested. Users pin the digest in the summary.
+  # One container image per tool: ghcr.io/stanzinofree/<app>:<tag>,
+  # multi-arch, scanned before push, provenance attested. Users pin the
+  # digest printed in the summary.
   image:
+    strategy:
+      matrix:
+        app: [ssec-mail, ssec-f2b]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -28,7 +31,7 @@ jobs:
       id-token: write
       attestations: write
     env:
-      IMAGE: ghcr.io/stanzinofree/ssec
+      IMAGE: ghcr.io/stanzinofree/${{ matrix.app }}
       TOOLBOX: ghcr.io/stanzinofree/stanzino-toolbox@sha256:f59dcbaa6fb1a1e38e5e4f28c3a40b883d9a450ee5418f6bfcc88cc6c606af42
       VERSION: ${{ github.ref_name }}
     steps:
@@ -41,14 +44,15 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          target: ${{ matrix.app }}
           load: true
-          tags: ssec:scan
+          tags: scan:local
           build-args: VERSION=${{ env.VERSION }}
       - name: Scan image (fail on fixable CRITICAL/HIGH)
         run: |
-          docker save ssec:scan -o "$RUNNER_TEMP/ssec.tar"
-          chmod 644 "$RUNNER_TEMP/ssec.tar"
-          docker run --rm --entrypoint trivy -v "$RUNNER_TEMP/ssec.tar:/image.tar:ro" "$TOOLBOX" \
+          docker save scan:local -o "$RUNNER_TEMP/image.tar"
+          chmod 644 "$RUNNER_TEMP/image.tar"
+          docker run --rm --entrypoint trivy -v "$RUNNER_TEMP/image.tar:/image.tar:ro" "$TOOLBOX" \
             image --quiet --exit-code 1 --severity CRITICAL,HIGH --ignore-unfixed --input /image.tar
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -60,6 +64,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          target: ${{ matrix.app }}
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: VERSION=${{ env.VERSION }}

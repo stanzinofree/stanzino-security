@@ -1,4 +1,4 @@
-// Package finding is the output contract shared by every ssec module.
+// Package finding is the output contract shared by every ssec-* tool.
 // The pro dashboard reads only this JSON, never module internals, so any
 // change here is a breaking change: bump SchemaVersion.
 package finding

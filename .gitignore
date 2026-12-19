@@ -1,4 +1,5 @@
 /ssec
+/ssec-*
 /dist/
 /findings/
 .envrc

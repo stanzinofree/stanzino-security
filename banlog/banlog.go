@@ -1,5 +1,5 @@
 // Package banlog reads fail2ban's own log into ban events. It is public:
-// `ssec f2b export` writes its JSON and the dashboards read it back.
+// `ssec-f2b export` writes its JSON and the dashboards read it back.
 // Changing Export or Event is a breaking change: bump SchemaVersion.
 package banlog
 

@@ -2,8 +2,8 @@
   {
     "tool": "gosec",
     "rule": "G304",
-    "path": "cmd/ssec/main.go",
-    "reason": "readEML opens the path the user passes with --eml; reading a user-chosen file is the feature. Size capped at 25 MB.",
+    "path": "internal/cli/cli.go",
+    "reason": "ReadLimited opens the path the user passes (--eml, --dump); reading a user-chosen file is the feature. Size capped by the caller (25 MB for --eml, 16 MB for --dump).",
     "expires": "2027-03-15"
   },
   {
@@ -17,7 +17,7 @@
     "tool": "trivy",
     "rule": "DS-0026",
     "path": "Dockerfile",
-    "reason": "The image runs one ssec command and exits; there is no long-running service for a HEALTHCHECK to probe.",
+    "reason": "Each image runs one ssec-* command and exits; there is no long-running service for a HEALTHCHECK to probe.",
     "expires": "2027-03-15"
   }
 ]
